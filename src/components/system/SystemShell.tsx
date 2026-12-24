@@ -39,6 +39,7 @@ export function SystemShell({
           <nav aria-label="My PixelPup">
             {[
               ["create", "Create"],
+              ...(process.env.NEXT_PUBLIC_PP_SYSTEM === "yes" ? [["lab", "Bandana Lab"]] : []),
               ["checkout", "Build a box"],
               ["orders", "Orders"],
               ["wallet", "Credits"],
