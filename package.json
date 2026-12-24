@@ -20,7 +20,12 @@
     "system:build": "node scripts/system/local.mjs build",
     "system:start": "node scripts/system/local.mjs start",
     "system:test": "node scripts/system/local.mjs test",
-    "typecheck": "tsc --noEmit --incremental false"
+    "typecheck": "tsc --noEmit --incremental false",
+    "system:stop": "node scripts/system/local.mjs stop",
+    "system:resilience": "node scripts/system/local.mjs resilience",
+    "system:check": "node scripts/system/quality.mjs",
+    "system:verify": "node scripts/system/quality.mjs --full",
+    "system:hooks": "git config --local core.hooksPath .githooks"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
