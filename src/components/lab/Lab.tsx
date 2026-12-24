@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, ImagePlus, LockKeyhole, Trash2 } from "lucide-react";
 import {
-  bandanaSVG, blank, picture, restoreProject, sample, storageKey, suggest, type Project,
+  blank, picture, restoreProject, sample, storageKey, suggest, type Project,
 } from "@/lib/lab/project";
 import { readPhoto } from "@/lib/lab/photo";
+import { Canvas, Controls, useCanvas } from "./Canvas";
 import s from "./Lab.module.css";
 
 export default function Lab() {
@@ -15,6 +16,7 @@ export default function Lab() {
   const [error, setError] = useState("");
   const upload = useRef<HTMLInputElement>(null);
   const { target, source, placement, local } = project;
+  const tools = useCanvas(placement, next => change({ placement: next }), busy);
   const url = picture(project);
   const suggestion = suggest(project);
 
@@ -29,6 +31,7 @@ export default function Lab() {
   }, []);
 
   function change(patch: Partial<Project>) {
+    if ("source" in patch || "target" in patch) tools.resetTools();
     const next = { ...project, ...patch };
     setProject(next);
     setError("");
@@ -53,6 +56,7 @@ export default function Lab() {
 
   function clear() {
     if (local && !window.confirm("Remove your photo and this draft from this browser?")) return;
+    tools.resetTools();
     setProject(blank);
     setError("");
     try {
@@ -86,17 +90,14 @@ export default function Lab() {
               source === "photo" ? "Sample photo" : "Sample art"}</span>
           </div>
           {target ? (
-            <div className={s.fabric}>
-              <div className={s.triangle} role="img" aria-label="Bandana front preview"
-                dangerouslySetInnerHTML={{ __html: bandanaSVG(project) }} />
-            </div>
+            <Canvas project={project} tools={tools} />
           ) : (
             <figure className={s.print}>
               <img src={url || sample.photo} alt={source === "local" ? "Your dog" : "Captain, the sample pup"} />
               <figcaption>{source === "local" ? "My little star!" : "Captain"}</figcaption>
             </figure>
           )}
-          <p className={s.tagline}>{target ? "Front view · 240 × 150 mm" : "One photo, so many possibilities."}</p>
+          <p className={s.tagline}>{target ? source && tools.enabled ? "Drag the portrait · Pinch to zoom" : "Front view · 240 × 150 mm" : "One photo, so many possibilities."}</p>
         </div>
 
         <div className={s.panel}>
@@ -111,6 +112,8 @@ export default function Lab() {
               </button>
             </div>
           </div>
+
+          {source && target && <Controls tools={tools} />}
 
           <div className={s.tip} data-action={suggestion.action}>
             <img src="/captain/portrait.webp" alt="" />
@@ -147,17 +150,11 @@ export default function Lab() {
             <p className={s.note}>A small copy stays in this browser until you clear the draft. No cloud AI, credits or orders.</p>
           </fieldset>
 
-          {source && (!target ? (
+          {source && !target && (
             <button className="pp-btn primary" disabled={busy} onClick={() => change({ target: "bandana" })}>
               Try on a bandana <ArrowRight size={18} />
             </button>
-          ) : (
-            <label className={s.slider}>Zoom
-              <input data-testid="lab-zoom" type="range" min="100" max="220" value={placement.scale} disabled={busy}
-                onChange={e => change({ placement: { ...placement, scale: +e.currentTarget.value } })} />
-              <output>{placement.scale}%</output>
-            </label>
-          ))}
+          )}
         </div>
       </div>
     </section>

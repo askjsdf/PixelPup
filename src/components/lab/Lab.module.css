@@ -74,3 +74,28 @@
   .samples img, .local img { width: 31px; }
   .tip { font-size: 13px; }
 }
+
+.board { align-self: start; min-height: clamp(450px, 44vw, 596px); }
+.handle {
+  position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1;
+  border-radius: 50%; min-width: 44px; touch-action: none; user-select: none; cursor: grab !important;
+  outline: 1.5px dashed var(--ink); outline-offset: 4px;
+}
+.handle:hover, .handle[aria-pressed="true"] { outline: 2px solid #076b64; outline-offset: 4px; }
+.handle:active { cursor: grabbing !important; }
+.handle:focus-visible { outline: 3px dashed #005dba; }
+.controls { padding-top: 3px; }
+.toolbar, .toolbar button, .chat > div { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.toolbar { margin-bottom: 8px; }
+.toolbar button { border-radius: 24px; font-weight: 800; font-size: 13px; min-height: 36px; gap: 4px; }
+.toolbar button[aria-pressed] { background: #fffdf8; padding: 5px 10px; border: 1.5px solid; }
+.toolbar button[aria-pressed="true"] { background: var(--mint); }
+.toolbar button:hover, .ask:hover { text-decoration: underline; text-underline-offset: 3px; }
+.slider span { min-width: 4em; }
+.chat { background: var(--mint); padding: 10px 14px; margin-top: 10px; font-size: 14px; border-radius: 16px; }
+.chat > div { gap: 12px; }
+.chat p { margin-block: 4px 10px; }
+.chat button:last-of-type { align-self: center; }
+.lab .chat button[aria-label="Run local command"] { padding: 10px; }
+.ask { font-size: 14px; font-weight: 750; color: var(--teal); padding-block: 7px; }
+@media (max-width: 820px) { .board { min-height: auto; } }
