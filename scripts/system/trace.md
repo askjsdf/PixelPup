@@ -10,12 +10,12 @@
 
 | 关联范围 | 本机结果与复跑入口 | 边界 |
 |---|---|---|
-| A1.1、A1.4 | 从 `pixelpup-s1-baseline` 的 `cd8873a` 到 `a745c91`。独立目录启动，五只样犬入口、四种画风、三盒、Captain 及离线客服可用。[配置检查](environment.test.mjs)覆盖模拟凭证、测试身份与演练网关 | 本机锁定 Node 23.11.0、174 个已装包、6 个字体及 Sharp 样图。试装 Node 24 和全新 npm 安装待验 |
+| A1.1、A1.4 | 从 `pixelpup-s1-baseline` 的 `cd8873a` 到 `a745c91`。独立目录启动，五只样犬入口、四种画风、三盒、Captain 及离线客服可用。[配置检查](environment.test.mjs)覆盖模拟凭证、测试身份与演练网关 | 本机锁定 Node 23.11.0、174 个已装包、6 个字体及 Sharp 样图。Node 23.11.0 和 24.24.0 干净安装均通过。保留本机版本，候选另跑 `npm run system:verify -- --candidate-24`。修复初次请求读取未初始化路径，新增 [5 次冷启动回归](cold-start.mjs) |
 | A1.2、E12 | `npm run system:resilience` 启动 3023 的隔离演练。强退网站和后台，验证告警、503 或断连、重启、原草稿、未重复收款与通知。过期投递被接管后再重投只有一封本机邮件。再执行 `npm run system:recovery` | [离线回退](recovery.md) 已验。自动拉起限每角色每分钟 4 次，超限停机。脱敏事件在当前演练目录的 alerts.ndjson |
-| A1.3、US04、E12 | [迁移](migration-check.mjs)覆盖空库、旧版重登、签稿订单和异常回滚。[存储测试](objects.test.ts)覆盖写入失败、回滚、冲突保护、撤回、错误重试 | 只测 PGlite 和模拟对象存储。原生 PostgreSQL、匿名访问私有桶、独立环境整链待验。提交结果未知保留对象待查，不能推定已回滚 |
+| A1.3、US04、E12 | [迁移](migration-check.mjs)覆盖空库、旧版重登、签稿订单和异常回滚。[存储测试](objects.test.ts)覆盖写入失败、回滚、冲突保护、撤回、错误重试 | PGlite 配合[本机 RustFS 私有桶](storage-lab/README.md)已验匿名 403、授权上传、积分预留、成品下载、登出重登与回滚。停源后恢复至空桶逐件校验 48/48。原生 PostgreSQL 建库遇共享内存权限限制，待独立环境复验。提交结果未知保留对象待查，不能推定已回滚 |
 | A1.5、A1.8 | [双入口](lab.test.ts)、[75 组构图](lab-canvas.test.ts)、[合成触控](lab-browser.test.ts)通过。三个视口各 3 段，最大 p95 帧间隔 17.4 ms，最大重投影偏差 0.011 CSS px | 本机 DPR 2。S5 补多设备、异步回填和实样 |
-| A1.6、E13 | [Core 签稿、分厂与含税售后](commerce-lab/README.md) 7 项含父项，现有售后实退 841 美分。单看商品分摊为 800 | Vendure 指定版本与双侧计时待测 |
-| A1.7 | [Agent 直接适配与 SDK](agent-lab/README.md) 47 项含直接路径，其中直接适配单跑 23 项。模拟受理后崩溃，不重发 | 实测 SDK 6.0.168。7.1.20 尚缺包，未发起付费调用 |
+| A1.6、E13 | [Core 签稿、分厂与含税售后](commerce-lab/README.md) 8 项含父项，现有售后实退 841 美分。单看商品分摊为 800 | 保留 PixelPup。Vendure 3.9.0 插件 16 项测试含拒绝断言，三轮均无法在整盒签收后仅补发帆布袋。只计自动化用时，不据此推算人工节省 |
+| A1.7 | [Agent 直接适配与 SDK](agent-lab/README.md) 47 项含直接路径，其中直接适配单跑 23 项。模拟受理后崩溃，不重发 | 隔离安装 ai 7.1.20 和 @ai-sdk/openai 4.0.143。保留直接适配，增加第二供应商时再评估。只测模拟请求，未发起付费调用 |
 
 ### 本机启动与回退
 

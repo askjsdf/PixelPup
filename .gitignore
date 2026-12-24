@@ -35,3 +35,6 @@ playwright-report/
 test-results/
 .local-*/
 .vercel/
+
+# Vendure isolated test data
+.vendure/

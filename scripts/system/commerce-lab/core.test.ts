@@ -115,8 +115,10 @@ test("S1.7 / A1.6 • PixelPup only, no Vendure runtime", async (t) => {
     await commerceTick();
     const job = await admin(key);
     assert.equal(job.job.status, "ready", job.job.error);
-    for (const p of job.proofs)
+    for (const face of job.faces) {
+      const p = job.proofs.find((r: Preview) => r.key === face.key);
       await call("act", { id: key, run: job.run, action: "inspect", face: p.key, hash: p.hash, confirm: true }, owner);
+    }
     await call("act", { id: key, run: job.run, action: "release" }, owner);
     return admin(key);
   }
@@ -155,57 +157,91 @@ test("S1.7 / A1.6 • PixelPup only, no Vendure runtime", async (t) => {
     assert.equal((await rows("select digest from pp_box_signatures where id=$1", line.proofRef))[0].digest, good.signature);
   });
 
-  await t.test("Existing store aftercare: reissue only one piece, then actual tax-inclusive refund", async () => {
-    const next = await place();
-    const key = next.order;
-    await checkpoint(key, next.line, buyer);
-    assert.equal((await pay((await checkpoint(key, next.line, buyer)).payment)).status, "paid");
-    const job = await release(key);
-    const act = (action: string, data: object, user = owner) =>
-      call("act", { id: key, run: job.run, action, ...data }, user);
-    for (const pack of job.packs) await act("accept", { factory: pack.factory, reason: "Sample receipt" });
+  const times = require("./timing.cjs")("PixelPup");
+  const act = (key: string, run: string, action: string, data: object, user = owner) =>
+    call("act", { id: key, run, action, ...data }, user);
+  async function deliver(key: string, job: Awaited<ReturnType<typeof admin>>, shipment: string) {
+    const action = (op: string, data: object, actor = owner) => act(key, job.run, op, data, actor);
+    for (const pack of job.packs) await action("accept", { factory: pack.factory, reason: "Sample receipt" });
     for (const item of job.items) {
-      await act("finish", item);
-      await act("dispatch", item);
-      await act("receive", { ...item, confirm: true }, warehouse);
+      await action("finish", item);
+      await action("dispatch", item);
+      await action("receive", { ...item, confirm: true }, warehouse);
     }
     const image = "data:image/png;base64," + (await sample(150)).toString("base64");
-    await act("qc", { weight: 1000, x: 32, y: 18, z: 22, image, seal: "Sample" }, warehouse);
-    const label = { addressVersion: job.addressVersion, carrier: "TEST", tracking: "TEST-" + key, confirm: true, reason: "Lab" };
-    await act("label", label, warehouse);
-    await act("pickup", label);
-    await act("delivered", label);
-    const ask = (kind: string, piece: string) =>
-      call("service", { id: key, kind, piece, issue: "damage", reason: "Sample aftercare" });
-    const approve = { decision: "approve", reason: "Confirmed" };
-    await act("resolve", { ...approve, ticket: (await ask("refund", "keychain-1")).id });
-    const service = (await call("order", { id: key })).ticket;
-    await money("money.decide", { id: service.refund, memo: "Approved", outcome: "success" }, owner);
-    await commerceTick();
-    assert.equal((await admin(key)).money.refunded, 841);
-    await act("resolve", { ...approve, ticket: (await ask("replace", "tote-1")).id, cost: 350, party: "Workshop" });
-    await commerceTick();
-    const replacement = await admin(key);
-    assert.equal(replacement.job.status, "ready", replacement.job.error);
-    assert.deepEqual(replacement.items.map((item: { piece: string }) => item.piece), ["tote-1"]);
-    assert.deepEqual(replacement.signatures, job.signatures);
-  });
-
-  await t.test("Emergency stop between checkout and authorization; republishing cannot revive stale order", async () => {
-    const stopped = await place();
-    const check = () => checkpoint(stopped.order, stopped.line, buyer);
-    await check();
-    await edit("tote", false);
-    await assert.rejects(check(), /print settings changed/);
-    await assert.rejects(pay(stopped.payment), /new quote/);
-    assert.equal((await rows("select id from money_attempts where payment_id=$1", stopped.payment)).length, 0);
-    await edit("tote", true);
-    await tx(async (db) => {
-      const { revision, boxes } = await catalog(db);
-      const item = { ...boxes.find((box) => box.tier === "core")!, enabled: true };
-      await updateCatalog(db, owner, { type: "box", revision, item, confirm: true });
+    await action("qc", { weight: 1000, x: 32, y: 18, z: 22, image, seal: "Sample" }, warehouse);
+    const label = {
+      addressVersion: job.addressVersion, carrier: "TEST", tracking: shipment + "-" + key,
+      confirm: true, reason: "Lab",
+    };
+    await action("label", label, warehouse);
+    await action("pickup", label);
+    await action("delivered", label);
+  }
+  for (let round = 1; round <= 3; round++) {
+    await t.test("Stop, republish, look up, refund and redeliver one tote • round " + round, async () => {
+      const measure = times.round();
+      const stopped = await place();
+      const check = () => checkpoint(stopped.order, stopped.line, buyer);
+      await check();
+      await measure("stop", async () => {
+        await edit("tote", false);
+        await assert.rejects(check(), /print settings changed/);
+        await assert.rejects(pay(stopped.payment), /new quote/);
+        assert.equal((await rows("select id from money_attempts where payment_id=$1", stopped.payment)).length, 0);
+      });
+      await measure("publish", async () => {
+        await edit("tote", true);
+        await tx(async (db) => {
+          const { revision, boxes } = await catalog(db);
+          const item = { ...boxes.find((box) => box.tier === "core")!, enabled: true };
+          await updateCatalog(db, owner, { type: "box", revision, item, confirm: true });
+        });
+        assert.ok((await tx((db) => catalog(db))).boxes.find((box) => box.tier === "core")!.enabled);
+      });
+      await assert.rejects(check(), /print settings changed/);
+      const next = await place();
+      const key = next.order;
+      await checkpoint(key, next.line, buyer);
+      assert.equal((await pay((await checkpoint(key, next.line, buyer)).payment)).status, "paid");
+      const job = await release(key);
+      await deliver(key, job, "FIRST");
+      const ask = (kind: string, piece: string) =>
+        call("service", { id: key, kind, piece, issue: "damage", reason: "Sample aftercare" });
+      const approve = { decision: "approve", reason: "Confirmed" };
+      await measure("lookup", async () => {
+        const match = await admin(key);
+        assert.equal(match.stage, "delivered");
+        assert.equal(match.total, 9295);
+        assert.equal(match.signatures[0].id, next.line.proofRef);
+      });
+      await measure("refund", async () => {
+        await act(key, job.run, "resolve", { ...approve, ticket: (await ask("refund", "keychain-1")).id });
+        const service = (await call("order", { id: key })).ticket;
+        await money("money.decide", { id: service.refund, memo: "Approved", outcome: "success" }, owner);
+        await commerceTick();
+        const after = await admin(key);
+        assert.equal(after.money.refunded, 841);
+        assert.deepEqual(after.signatures, job.signatures);
+        assert.deepEqual(after.items, job.items);
+      });
+      const balance = await tx((db) => wallet(db, buyer.id));
+      await measure("reissue", async () => {
+        await act(key, job.run, "resolve", {
+          ...approve, ticket: (await ask("replace", "tote-1")).id, cost: 350, party: "Workshop",
+        });
+        const replacement = await release(key);
+        assert.deepEqual(replacement.items.map((item: { piece: string }) => item.piece), ["tote-1"]);
+        assert.deepEqual(replacement.packs.map((p: { factory: string }) => p.factory), ["A"]);
+        await deliver(key, replacement, "SECOND");
+        const delivered = await admin(key);
+        assert.equal(delivered.stage, "delivered");
+        assert.equal(delivered.tracking.length, 2);
+        assert.ok(delivered.tracking[1].replacement);
+        assert.deepEqual(delivered.signatures, job.signatures);
+        assert.deepEqual(await tx((db) => wallet(db, buyer.id)), balance);
+      });
     });
-    await assert.rejects(check(), /print settings changed/);
-    assert.ok((await tx((db) => catalog(db))).boxes.find((box) => box.tier === "core")!.enabled);
-  });
+  }
+  times.report();
 });
