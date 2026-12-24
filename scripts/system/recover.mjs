@@ -65,8 +65,11 @@ function inventory(base) {
       records.push({ rel, size: st.size, sha256: hashFile(name) });
     }
   }
-  for (const name of ["pg-lite", "runtime.key", "staff.key"]) visit(name);
-  for (const name of ["runtime.key", "staff.key"]) {
+  // Pre-S2 archives may contain a legacy staff.key. Keep them restorable.
+  // Newly enrolled staff credentials never enter business backups.
+  const keys = has(join(base, "staff.key")) ? ["runtime.key", "staff.key"] : ["runtime.key"];
+  for (const name of ["pg-lite", ...keys]) visit(name);
+  for (const name of keys) {
     const st = plain(join(base, name));
     guard(st.size >= 16 && (st.mode & 0o077) === 0, "Missing or insecure local key.");
   }
@@ -220,7 +223,9 @@ async function inspectRestored(copy) {
         );
       }
     }
-    await db.exec("begin; delete from sessions; delete from challenges; commit;");
+    const staff = (await db.query("select to_regclass('public.pp_staff_sessions') is not null as present")).rows[0].present;
+    await db.exec("begin; delete from sessions; delete from challenges;" +
+      (staff ? "delete from pp_staff_sessions;" : "") + "commit;");
     return {
       users,
       orders,
@@ -326,6 +331,10 @@ async function fixture() {
     const factory = await one("select * from users where role='factory'");
     const call = (op, data, as = buyer) => commerce("commerce." + op, data, as);
     if (!replay) {
+      await rows(
+        "insert into pp_staff_sessions(token,user_id,role,credential_id,expires_at) values ('test',$1,'owner','fixture',now()+interval '1 hour')",
+        [admin.id],
+      );
       // A generated solid square fulfils the image format and size checks.
       // No customer library, model, photography or external artwork is used.
       const photo = await sharp({ create: { width: 1350, height: 1350, channels: 3, background: "#25aab8" } })
@@ -339,7 +348,7 @@ async function fixture() {
         const preview = await putFile(db, buyer.id, photo, "image/png", "example.png");
         await db.query("insert into pets(id,user_id,name) values($1,$2,'Spot')", [pet, buyer.id]);
         await db.query(
-          "insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'Sample')",
+          "with sample as (insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'Sample') returning id,user_id) insert into pp_consents(id,user_id,purpose,ref,version) select id,user_id,'private-storage',id,'test-fixture' from sample",
           [main, buyer.id, pet, file],
         );
         await db.query(
@@ -533,7 +542,6 @@ async function drill() {
   const root = fs.mkdtempSync(join(os.tmpdir(), "pp-offline-drill-"));
   try {
     privateDir(root);
-    write(join(root, "staff.key"), randomBytes(12).toString("hex"));
     write(join(root, "runtime.key"), randomBytes(32).toString("hex"));
     const db = await PGlite.create(join(root, "pg-lite"));
     const owner = randomUUID(),
@@ -624,7 +632,8 @@ async function drill() {
     assert.ok(has(join(copy, "verified.json")));
     const reopened = await PGlite.create(join(copy, "pg-lite"));
     try {
-      assert.equal((await reopened.query("select count(*)::int as n from sessions")).rows[0].n, 0);
+      for (const table of ["sessions","pp_staff_sessions"])
+        assert.equal((await reopened.query("select count(*)::int as n from " + table)).rows[0].n, 0);
       assert.equal(
         (await reopened.query("select available from money_batches where id=$1", [payment])).rows[0]
           .available,

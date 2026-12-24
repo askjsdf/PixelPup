@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { SystemShell } from "@/components/system/SystemShell";
-import { api, ApiError, dataUrl } from "@/components/system/client";
+import { api, ApiError } from "@/components/system/client";
+import { uploadPhoto } from "@/components/system/uploadPhoto";
+import { validatePhoto } from "@/lib/validatePhoto";
 import { Editor } from "@/components/system/CommerceEditor";
 import {
   AddressFields,
@@ -12,6 +14,7 @@ import {
 } from "@/components/system/CommerceProofs";
 import {
   boxChange,
+  facesOf,
   versions,
   usd,
   type Design,
@@ -59,6 +62,9 @@ export default function Checkout() {
   const [selected, setSelected] = useState(""),
     [person, setPerson] = useState(""),
     [file, setFile] = useState<File>(),
+    [photoHint, setPhotoHint] = useState(""),
+    [checking, setChecking] = useState(false),
+    [progress, setProgress] = useState<number>(),
     [consent, setConsent] = useState(false);
   const [design, setDesign] = useState<Design>(),
     [last, setLast] = useState<Design>(),
@@ -82,6 +88,26 @@ export default function Checkout() {
     [saved, setSaved] = useState<Draft>(),
     [conflict, setConflict] = useState(false);
   const [changedAt, setChangedAt] = useState<Date>();
+  const lab = useRef<{labId:string; labRevision:number; asset:string; pet:string} | null>(null);
+  const selection = useRef(0);
+  async function choosePhoto(next?: File) {
+    if (!next || busy) return;
+    const key = ++selection.current;
+    setChecking(true);
+    setError("");
+    setConsent(false);
+    setProgress(undefined);
+    try {
+      const meta = await validatePhoto(next);
+      if (key !== selection.current) return;
+      setFile(next);
+      setPhotoHint(meta.warning || "");
+    } catch (e) {
+      if (key === selection.current) setError((e as Error).message);
+    } finally {
+      if (key === selection.current) setChecking(false);
+    }
+  }
   const anchor = useRef<Draft | undefined>(undefined),
     activeSave = useRef<Promise<Draft> | undefined>(undefined);
   const latest = useRef<Design | undefined>(undefined);
@@ -188,8 +214,21 @@ export default function Checkout() {
         setSelected(pet);
         if (asset && photo?.id !== asset)
           setWarn("That picture is no longer available for print. Choose a new one.");
-        if (photo && (!asset || photo.id === asset))
-          create(initial(cfg, pet, photo.id, params.get("color") || "coral"));
+        if (photo && (!asset || photo.id === asset)) {
+          const next = initial(cfg, pet, photo.id, params.get("color") || "coral");
+          const ref = params.get("ref");
+          if (ref) {
+            const source = await api("project.get",{id:ref});
+            if (!mounted) return;
+            if (source.pet_id!==pet || source.asset_id!==photo.id)
+              throw new Error("That project changed. Check the latest version in Bandana Lab.");
+            lab.current={labId:source.id,labRevision:source.revision,pet,asset:photo.id};
+            const front = facesOf(cfg.skus).find(f=>f.sku.key==="bandana" && f.side==="front");
+            if (source.target==="bandana" && front)
+              next.faces[front.key]={...source.placement,background:"#ffe0d3"};
+          }
+          create(next);
+        }
       }
       if (params.get("face")) setFace(params.get("face")!);
     };
@@ -223,10 +262,14 @@ export default function Checkout() {
     if (!copy && !dirty && anchor.current) return anchor.current;
     setSaving(true);
     const base = copy ? undefined : anchor.current;
-    const pending = api<Draft>("commerce.save", { id: base?.id, revision: base?.revision, body: d });
+    const link = !base && !copy && lab.current?.pet===d.pet && lab.current.asset===d.main ? lab.current:null;
+    const pending = api<Draft>("commerce.save", { id: base?.id, revision: base?.revision, body: d,
+      ...(link ? {labId:link.labId,labRevision:link.labRevision}:{}),
+    });
     activeSave.current = pending;
     try {
       const result = await pending;
+      lab.current=null;
       mark(result);
       if (latest.current === d) setDirty(false);
       setConflict(false);
@@ -501,27 +544,39 @@ export default function Checkout() {
               type="file"
               accept="image/jpeg,image/png,image/webp"
               aria-label="Pup photo"
-              onChange={(e) => setFile(e.target.files?.[0])}
+              disabled={busy}
+              onChange={(e) => {
+                void choosePhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
             />
+            {checking ? <p role="status">Checking your photo…</p> : file && (
+              <p style={{ overflowWrap: "anywhere" }}>{file.name} {photoHint}</p>
+            )}
             <label>
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />I can
-              use this photo and agree to store it privately for design and printing. I can remove it from My
-              pups. Signed copies stay with their orders.
+              <input type="checkbox" checked={consent} disabled={busy || checking || !file}
+                onChange={(e) => setConsent(e.target.checked)} />I can use this photo and agree to private
+              storage for my box. I can remove it from My pups. Unfinished uploads expire after 24 hours.
+              Signed copies stay with their orders.
             </label>
             <button
               className="pp-btn primary"
-              disabled={busy || !consent || !file || !(selected || person.trim())}
+              disabled={busy || checking || !consent || !file || !(selected || person.trim())}
               onClick={() =>
                 guarded(async () => {
-                  if (file!.size > 12 * 1024 * 1024) throw new Error("Choose a photo up to 12 MiB.");
+                  setProgress(0);
                   const petId = selected || (await api("pet.save", { name: person })).id;
                   setSelected(petId);
-                  const result = await api("photo.add", { petId, image: await dataUrl(file!), consent });
+                  const result = await uploadPhoto({
+                    petId, image: file!, consent,
+                    onProgress: (done, total) => setProgress(Math.round(100 * done / total)),
+                  });
                   location.assign(href({ pet: petId, asset: result.id, tier }));
                 })
               }
             >
-              Use my photo →
+              {progress === undefined ? "Use my photo →" :
+                busy ? progress === 100 ? "Saving photo…" : `Uploading ${progress}%` : "Retry upload →"}
             </button>
           </div>
           <div>
@@ -724,7 +779,7 @@ export default function Checkout() {
                 <>
                   <label>
                     <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />I
-                    approve all sides, the address, total and custom order terms.
+                    approve all sides, the address, total and custom order terms. I authorize printing this version for this order only. This does not grant permission to publish it or train AI.
                   </label>
                   <button className="pp-btn primary" disabled={!agreed || busy} onClick={sign}>
                     {replace ? "Sign new proof · no new charge" : "Sign & continue to payment →"}

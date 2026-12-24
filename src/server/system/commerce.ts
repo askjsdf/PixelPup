@@ -1,3 +1,4 @@
+import { attachDraft } from "./projects";
 import { tx, id, need, RequestError, type DB, type User } from "./db";
 import { createPayment, paymentState } from "./money";
 import {
@@ -81,6 +82,7 @@ async function save(db: DB, user: User, p: any) {
         "insert into pp_box_drafts(id,user_id,pet_id,tier,revision,body) values($1,$2,$3,$4,1,$5) returning id,revision,updated_at",
         [id(), user.id, d.pet, d.tier, d],
       );
+  await attachDraft(db,user,p,"box",result.rows[0].id);
   return result.rows[0];
 }
 async function proof(db: DB, user: User, p: any) {
@@ -238,6 +240,11 @@ async function sign(db: DB, user: User, p: any) {
   await db.query(
     "insert into pp_box_signatures(id,order_id,quote_id,signer,version,doc,digest) values($1,$2,$3,$4,$5,$6,$7)",
     [id(), row.id, q.id, user.id, row.revision, doc, digest(doc)],
+  );
+  // Only the exact version the buyer signed is approved for printing.
+  await db.query(
+    "insert into pp_consents(id,user_id,purpose,ref,version) values($1,$2,'production',$3,$4)",
+    [id(), user.id, row.id, "print-v1/" + row.revision + "/" + digest(doc)],
   );
   await record(
     db,

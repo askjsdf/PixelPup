@@ -1,6 +1,7 @@
 // Runs only on the dedicated isolated "rehearse" listener. No live credentials or outside requests.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { credentials } from "./staff-fixture.mjs";
 import fs from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { unzipSync } from "fflate";
@@ -94,11 +95,11 @@ for (const p of [
   assert.match(await res.text(), /PixelPup/);
 }
 console.log("✓ Next SSR · 15 pages, AI chat disabled");
-let cookie = "";
+let cookie = "", scope = "buyer";
 async function post(op, data = {}, status = 200) {
   const r = await fetch(base + "/api/system/", {
     method: "POST",
-    body: JSON.stringify({ op, data }),
+    body: JSON.stringify({ op, data, scope }),
     headers: { Origin: base, Cookie: cookie, "Content-type": "application/json" },
   });
   const result = await r.json();
@@ -209,9 +210,16 @@ const buyerSession = cookie;
 cookie = "";
 console.log("✓ Box payment, +6 gifted → 4 used → 2 remaining, 3-file ZIP & admin denial");
 
-const { challenge, inbox } = await post("auth.request", { email: "owner@pixelpup.test" });
-const secret = fs.readFileSync(process.env.PP_DATA_DIR + "/staff.key", "utf8").trim();
-await post("auth.verify", { challenge, code: inbox, key: secret });
+scope = "staff";
+await post("staff.login", await credentials("owner@pixelpup.test"));
+assert.match(cookie, /^pp_local_staff_(3021|3023)=/);
+const staffSession = cookie;
+cookie += "; " + buyerSession;
+assert.equal((await post("me")).user.role,"owner");
+scope = "buyer";
+assert.equal((await post("me")).user.role,"buyer");
+await post("ops.overview",{},403);
+scope = "staff";
 let summary = (await post("ops.overview")).metrics.summary;
 assert.equal(+summary.net_boxes, 1);
 assert.equal(+summary.gift_used, 1);
@@ -234,7 +242,10 @@ const report = await post("ops.impact", { key: "tote", type: "sku" });
 assert.equal(report.orders[0].id, order.id);
 assert.equal((await post("commerce.adminOrder", { id: order.id })).id, order.id);
 await post("money.control", { kind: "box", enabled: false });
-await post("auth.logout");
+await post("staff.logout");
+cookie = staffSession;
+await post("ops.overview",{},401);
+scope = "buyer";
 console.log("✓ Owner access, recipe list, segmented metrics, order impact and post removal");
 
 // SC02. Only the physical channel closes. Its paid history must survive, and a new

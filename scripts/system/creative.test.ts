@@ -23,7 +23,7 @@ test("M3 · Creative studio and recipe control", async (t) => {
     await db.query("insert into pets(id,user_id,name) values($1,$2,'Otto')", [petId, user.id]);
     const fid = await putFile(db, user.id, photo, "image/webp", "photo.webp");
     await db.query(
-      "insert into assets(id,user_id,pet_id,file_id,kind,label) values($1,$2,$3,$4,'photo','Source')",
+      "with sample as (insert into assets(id,user_id,pet_id,file_id,kind,label) values($1,$2,$3,$4,'photo','Source') returning id,user_id) insert into pp_consents(id,user_id,purpose,ref,version) select id,user_id,'private-storage',id,'test-fixture' from sample",
       [sourceId, user.id, petId, fid],
     );
     await grant(db, user.id, id(), "manual", 20);

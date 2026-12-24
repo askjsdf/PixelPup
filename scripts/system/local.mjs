@@ -61,9 +61,6 @@ async function database() {
   const egg = path.join(root, "runtime.key");
   if (!fs.existsSync(egg))
     fs.writeFileSync(egg, randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
-  const keyFile = path.join(root, "staff.key");
-  if (!fs.existsSync(keyFile))
-    fs.writeFileSync(keyFile, randomBytes(12).toString("hex"), { flag: "wx", mode: 0o600 });
   const scripts = ["core", "money", "creative", "commerce"]
     .map((n) => "scripts/system/" + n + ".sql")
     .filter((f) => fs.existsSync(f));

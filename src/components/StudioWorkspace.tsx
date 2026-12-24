@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { BOX_COLORS, BREED_PRESETS, GIFT_ITEMS_META, TIER_SPECS } from "@/lib/brandData";
 import { renderBoxSummary } from "@/lib/boxSummary";
+import { validatePhoto } from "@/lib/validatePhoto";
 import { analyzeUploadedPhoto } from "@/lib/photoQualityCheck";
 import { useStudioStore } from "@/store/useStudioStore";
 import { artUrl, captainMoments, captainPhoto, finishes, getFinish, getLook, looks, type Finish, type PortraitId } from "@/lib/looks";
@@ -250,6 +251,8 @@ export function StudioWorkspace() {
   const [summaryUrl, setSummaryUrl] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  // Keep the full-resolution original in this tab's memory, separate from the 3D texture.
+  const [original, keepOriginal] = useState<{ file: File; report: PhotoQualityReport; token: number }>();
   const [reading, setReading] = useState(false);
   const [namePending, setNamePending] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -319,20 +322,19 @@ export function StudioWorkspace() {
     setPhotoError("");
     setReading(true);
     try {
-      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 12 * 1024 * 1024) {
-        setPhotoError("Choose a JPG, PNG or WebP file up to 12 MB.");
-        return;
-      }
+      await validatePhoto(file);
+      if (request !== uploadRequest.current) return;
       const report = await analyzeUploadedPhoto(file);
       if (request !== uploadRequest.current) return;
       const previous = useStudioStore.getState().petProfile;
       const customName = previous.isDemoPet && previous.petName === originalName ? "" : previous.petName;
       setShowSamples(false);
       setNoteOpen(false);
+      keepOriginal({ file, report, token: request });
       await setUploadedPhoto(report, customName);
       if (request === uploadRequest.current) nameField.current?.select();
-    } catch {
-      setPhotoError("We couldn’t open that photo. Try another JPG, PNG or WebP.");
+    } catch (err) {
+      if (request === uploadRequest.current) setPhotoError(err instanceof Error ? err.message : "We couldn’t open that photo. Try another JPG, PNG or WebP.");
     } finally {
       if (request === uploadRequest.current) setReading(false);
     }
@@ -354,6 +356,7 @@ export function StudioWorkspace() {
 
   function reset(dog: typeof sample, switchSample = false) {
     uploadRequest.current++;
+    keepOriginal(undefined);
     setReading(false);
     setPhotoError("");
     setNoteOpen(false);
@@ -547,7 +550,11 @@ export function StudioWorkspace() {
             <p className={s.disclaimer} id="summary-note" role="status">
               {summaryUrl === "" ? "We couldn’t create the box summary. You can still save the portrait." : "The summary shows the portrait, gifts and price. Neither download includes your note."}
             </p>
-            {system?(offer?.enabled?<StudioSave key={tierId+name} name={name} tier={tierId} color={boxColor} image={demo?null:petProfile.uploadedImageUrl}/>:<p>This box is paused. <a href="/boxes/">Browse boxes</a></p>):<p className={s.disclaimer}>Estimated price before shipping. Orders aren’t open yet.</p>}
+            {system?(offer?.enabled?<StudioSave
+              key={JSON.stringify([tierId, name, original?.token, petProfile.crop])}
+              name={name} tier={tierId} color={boxColor} crop={petProfile.crop}
+              image={demo ? null : original && original.report === petProfile.qualityReport ? original.file : undefined}
+            />:<p>This box is paused. <a href="/boxes/">Browse boxes</a></p>):<p className={s.disclaimer}>Estimated price before shipping. Orders aren’t open yet.</p>}
           </div>
         </div>
       </dialog>

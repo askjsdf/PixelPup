@@ -1,5 +1,6 @@
+import { expireUploads } from "../../src/server/system/upload";
 import { beat } from "../../src/server/system/health";
-import { purgeTick } from "../../src/server/system/privacy";
+import { expireArtwork, purgeTick } from "../../src/server/system/privacy";
 import { creativeTick } from "../../src/server/system/creative";
 import { moneyTick } from "../../src/server/system/money";
 import { commerceTick } from "../../src/server/system/commerce";
@@ -25,7 +26,9 @@ for (const sig of ["SIGTERM", "SIGINT"])
 void Promise.all([
   repeat("mail", async () => { await mailTick(); await beat(); }, 2300),
   repeat("storage", storageTick, 30000),
+  repeat("uploads", expireUploads, 60_000),
   repeat("privacy", purgeTick, 12000),
+  repeat("expiry", expireArtwork, 60_000),
   repeat("payment", moneyTick, 3400),
   repeat("creation", creativeTick, 1350),
   repeat("print", commerceTick, 1750),

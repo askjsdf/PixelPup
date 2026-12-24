@@ -1,164 +1,122 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { api } from "./client";
-export default function SignIn({
-  onSigned,
-  staff = false,
-}: {
-  staff?: boolean;
+
+type Envelope = { challenge: string; inbox?: string; state: string; masked: string };
+const notes: Record<string, string> = {
+  delivered: "Your code was delivered. It’s good for 10 minutes.",
+  accepted: "Your code is on its way. Check your spam folder too.",
+  delayed: "Delivery is taking longer than usual. Only your newest code will work.",
+  failed: "We couldn’t deliver that email. Check the address or request a new code.",
+  expired: "That code is no longer active. Request a new one to continue.",
+  unknown: "We couldn’t confirm delivery. If a code arrives, you can still try it.",
+};
+
+export default function SignIn({ onSigned, onCancel }: {
   onSigned: (user: any) => void;
+  onCancel?: () => void;
 }) {
-  const [email, setEmail] = useState(""),
-    [envelope, setEnvelope] = useState<any>(null),
-    [code, setCode] = useState(""),
-    [key, setKey] = useState("");
-  const [error, setError] = useState(""),
-    [wait, setWait] = useState(0),
-    [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState(""), [envelope, setEnvelope] = useState<Envelope | null>(null);
+  const [code, setCode] = useState(""), [error, setError] = useState(""), [busy, lock] = useState(false);
+  const [clock, setClock] = useState(Date.now), [issued, setIssued] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const wait = Math.max(0, Math.ceil((issued + 60_000 - clock) / 1000));
+  const expired = !!envelope && (clock >= issued + 600_000 || envelope.state === "expired");
+  const inactive = expired || envelope?.state === "failed";
+  const refresh = async (item: Envelope) => {
+    const result = await api("auth.delivery", { challenge: item.challenge });
+    setEnvelope(prev => prev?.challenge === item.challenge ? { ...prev, state: result.state } : prev);
+  };
   useEffect(() => {
-    if (!wait) return;
-    const t = setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
-  const send = async () => {
-    setError("");
-    setBusy(true);
+    if (!envelope) return;
+    const t = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [envelope?.challenge]);
+  useEffect(() => {
+    if (!envelope || inactive || envelope.state === "delivered") return;
+    const id = window.setInterval(() => { if (!document.hidden) void refresh(envelope).catch(() => {}); }, 12_000);
+    return () => window.clearInterval(id);
+  }, [envelope?.challenge, envelope?.state, inactive]);
+  useEffect(() => { if (envelope) input.current?.focus(); }, [envelope?.challenge]);
+  async function send() {
+    if (busy) return;
+    setError(""); lock(true);
     try {
-      setEnvelope(await api("auth.request", { email }));
-      setCode("");
-      setWait(60);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const check = async () => {
-    setError("");
-    setBusy(true);
+      const result = await api<Envelope>("auth.request", { email: email.trim() });
+      setEnvelope(result); setCode(""); setIssued(Date.now()); setClock(Date.now());
+    } catch (e) { setError((e as Error).message); }
+    finally { lock(false); }
+  }
+  async function check() {
+    if (!envelope || inactive || busy) return;
+    setError(""); lock(true);
     try {
-      const result = await api("auth.verify", { challenge: envelope.challenge, code, key });
-      setCode("");
-      setKey("");
-      setEnvelope(null);
-      onSigned(result.user);
+      const result = await api("auth.verify", { challenge: envelope.challenge, code });
+      setCode(""); setEnvelope(null); onSigned(result.user);
     } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+      setError((e as Error).message); setCode("");
+      await refresh(envelope).catch(() => {});
+    } finally { lock(false); }
+  }
   return (
-    <form
-      className="pp-card pp-stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void (envelope ? check() : send());
-      }}
-    >
-      <span className="pp-label">Private library · Local demo</span>
-      <h2>{envelope ? "Check your test inbox" : staff ? "Staff sign-in" : "Sign in or join"}</h2>
-      {!envelope ? (
-        <>
-          <p>
-            Use a made-up address ending in <b>.test</b>. We’ll save your projects here. No real email will be
-            sent.
-          </p>
-          <label className="pp-field">
-            Test email
-            <input
-              required
-              type="email"
-              placeholder="milo@example.test"
-              autoComplete="off"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <button className="pp-btn primary" disabled={busy}>
-            Get my code →
-          </button>
-          {staff ? (
-            <>
-              <button className="pp-link" type="button" onClick={() => setEmail("owner@pixelpup.test")}>
-                Use owner@pixelpup.test
-              </button>
-              <p className="pp-muted">
-                员工需额外输入本机口令。请使用 web 目录下的“打开PixelPup后台.command”读取。
-              </p>
-            </>
-          ) : (
-            <button className="pp-link" type="button" onClick={() => setEmail("milo@example.test")}>
-              Use milo@example.test
-            </button>
-          )}
-        </>
-      ) : (
-        <>
-          <p>
-            {email.slice(0, 1)}•••@{email.split("@")[1]}{" "}
-            <button
-              className="pp-link"
-              type="button"
-              onClick={() => {
-                setEnvelope(null);
-                setError("");
-                setKey("");
-              }}
-            >
-              Change
-            </button>
-          </p>
-          <div className="pp-strip">
-            Test inbox &nbsp; <b style={{ letterSpacing: 3 }}>{envelope.inbox}</b>
-            <br />
-            <button type="button" className="pp-link" onClick={() => setCode(envelope.inbox)}>
-              Use this code
-            </button>{" "}
-            · Good for 10 minutes
-          </div>
-          <label className="pp-field">
-            One-time code
-            <input
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              required
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </label>
-          {envelope.staff && (
-            <label className="pp-field">
-              Local staff key
-              <input
-                type="password"
-                autoComplete="off"
-                required
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-              />
-            </label>
-          )}
-          <div className="pp-row">
-            <button className="pp-btn primary" disabled={busy}>
-              Sign in →
-            </button>
-            <button className="pp-link" type="button" disabled={!!wait || busy} onClick={send}>
-              Resend{wait ? " in " + wait + "s" : ""}
-            </button>
-          </div>
-        </>
-      )}
-      {error && (
-        <p role="alert" className="pp-error">
-          {error}
+    <form className="pp-card pp-stack" onSubmit={e => { e.preventDefault(); e.stopPropagation(); void (envelope ? check() : send()); }}>
+      <span className="pp-label">Private library · Local rehearsal</span>
+      <h2>{envelope ? "Check your inbox" : "Sign in or join"}</h2>
+      {!envelope ? <>
+        <p>Keep your pup’s photos and projects together. You’ll review before saving, spending credits or paying.</p>
+        <label className="pp-field">Test email
+          <input required type="email" placeholder="milo@example.test" autoComplete="off" disabled={busy}
+            value={email} onChange={e => setEmail(e.target.value)} />
+        </label>
+        <button className="pp-btn primary" disabled={busy}>{busy ? "Sending…" : "Get my code →"}</button>
+        <button className="pp-link" type="button" disabled={busy} onClick={() => setEmail("milo@example.test")}>Use milo@example.test</button>
+      </> : <>
+        <p>{envelope.masked}{" "}
+          <button className="pp-link" type="button" disabled={busy} onClick={() => {
+            setEnvelope(null); setCode(""); setError("");
+          }}>Change</button>
         </p>
-      )}
-      <p className="pp-muted">
-        Use fictional data only. Anyone with access to this local demo can sign in to a test buyer account.
-      </p>
+        <p role="status">{notes[expired ? "expired" : envelope.state]}</p>
+        {envelope.inbox && !inactive && <div className="pp-strip">
+          Test inbox &nbsp; <b style={{letterSpacing:3}}>{envelope.inbox}</b>{" "}
+          <button type="button" className="pp-link" disabled={busy} onClick={() => {
+            setCode(envelope.inbox!); input.current?.focus();
+          }}>Use this code</button>
+        </div>}
+        {!inactive && <label className="pp-field">One-time code
+          <input ref={input} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required
+            autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
+        </label>}
+        <div className="pp-row">
+          {!inactive && <button className="pp-btn primary" disabled={busy}>Sign in →</button>}
+          <button className="pp-link" type="button" disabled={!!wait || busy} onClick={send}>Resend{wait ? " in " + wait + "s" : ""}</button>
+        </div>
+      </>}
+      {error && <p role="alert" className="pp-error">{error}</p>}
+      {onCancel && <button type="button" className="pp-link" disabled={busy} onClick={onCancel}>← Back to editing</button>}
+      <p className="pp-muted">Use a fictional .test address and sample photos only. This local inbox sends no real email. Anyone using this demo can open a test account.</p>
     </form>
   );
+}
+
+export function ResumeBuyer() {
+  const box = useRef<HTMLDialogElement>(null);
+  const [active, show] = useState(false);
+  useEffect(() => {
+    const resume = () => {
+      if (box.current && !box.current.open) {
+        show(true);
+        box.current.showModal();
+      }
+    };
+    window.addEventListener("pp-resume-buyer", resume);
+    return () => window.removeEventListener("pp-resume-buyer", resume);
+  }, []);
+  const dismiss = () => box.current?.close();
+  return <dialog ref={box} className="pp-resume" aria-label="Resume your session" onClose={()=>show(false)}>
+    {active && <>
+      <p>Your session ended. Sign in to the same account, then review your changes and try again. Nothing will run automatically.</p>
+      <SignIn onCancel={dismiss} onSigned={dismiss}/>
+    </>}
+  </dialog>;
 }

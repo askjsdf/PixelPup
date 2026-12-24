@@ -1,6 +1,7 @@
 "use client";
 import { type ReactNode, useEffect } from "react";
-import { localPageId } from "./client";
+import { ResumeBuyer } from "./SignIn";
+import { localPageId, staffPage } from "./client";
 import { usePathname } from "next/navigation";
 import { PixelPupLogo } from "../PixelPupLogo";
 import "./shell.css";
@@ -15,9 +16,10 @@ export function SystemShell({
 }) {
   const path = usePathname();
   useEffect(() => {
-    const bus = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("pp-local-auth");
+    const staff = staffPage();
+    const bus = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(staff ? "pp-staff-auth" : "pp-local-auth");
     const reload = (event: MessageEvent) => {
-      if (event.data !== localPageId) location.replace("/account/");
+      if (event.data !== localPageId) location.replace(staff ? "/admin/" : "/account/");
     };
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) location.reload();
@@ -31,6 +33,7 @@ export function SystemShell({
   }, []);
   return (
     <div className="pp-shell">
+      {!path?.startsWith("/admin") && <ResumeBuyer />}
       <header>
         <div className="pp-topnav">
           <a href="/" aria-label="PixelPup home">

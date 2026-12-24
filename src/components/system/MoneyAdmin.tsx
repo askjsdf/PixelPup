@@ -273,7 +273,6 @@ function Batch({ r, act }: { r: Row; act: Act }) {
             const saved = await act("adjust", {
               id: r.id,
               delta: Number(delta),
-              credential: f.get("credential"),
               memo: f.get("memo"),
               key: requestKey.current,
             });
@@ -303,10 +302,7 @@ function Batch({ r, act }: { r: Row; act: Act }) {
             原因及关联证据
             <textarea required name="memo" minLength={4} maxLength={300} />
           </label>
-          <label className="pp-field">
-            再次验证本机员工密钥
-            <input name="credential" type="password" autoComplete="off" required />
-          </label>
+          <p className="pp-muted">仅限最近 10 分钟内完成验证的店主操作。</p>
           <label>
             <input type="checkbox" required /> 已核对账户、差额和凭据
           </label>

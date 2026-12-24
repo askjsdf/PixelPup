@@ -1,17 +1,17 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { SystemShell } from "@/components/system/SystemShell";
+import { AccessHelp } from "@/components/system/AccessHelp";
 import SignIn from "@/components/system/SignIn";
 import { api, dataUrl } from "@/components/system/client";
 
-function safeNext() {
-  const v = new URLSearchParams(location.search).get("returnTo") || "";
-  return /^\/(create|checkout|orders|pay|wallet|admin|studio)\/(?:\?.*)?$/.test(v) && !v.includes("\\")
-    ? v
-    : "";
-}
+import { signInReturn } from "@/lib/signInReturn";
+import { validatePhoto } from "@/lib/validatePhoto";
+import { uploadPhoto } from "@/components/system/uploadPhoto";
 type Row = Record<string, any>;
 export default function Account() {
+  const fileSeq = useRef(0);
+  const [photoHint, setPhotoHint] = useState(""), [progress, setProgress] = useState(0);
   const [view, setView] = useState<Row | null>(null),
     [next, setNext] = useState(""),
     [busy, setBusy] = useState(false),
@@ -50,7 +50,9 @@ export default function Account() {
     }
   }
   useEffect(() => {
-    setNext(safeNext());
+    const back = signInReturn(location.search);
+    if (back === "/admin/") { location.replace("/admin/"); return; }
+    setNext(back);
     refresh().catch((e) => setError(e.message));
     const restore = (e: PageTransitionEvent) => {
       if (e.persisted) location.reload();
@@ -67,6 +69,8 @@ export default function Account() {
       const summary = [
         "Remove this photo from your private library?",
         "Affected work: " + a.projects.length + " creative projects and " + a.boxes.length + " box drafts.",
+        a.unclaimed + " purchased collections have no recorded download. " + a.balance.available + " available credits will stay in your wallet.",
+        "Unpurchased previews from this photo will expire now. Any associated character permissions will end.",
         a.designs.length + " related jobs. " + a.grants.length + " gallery permissions will be withdrawn.",
         a.orders.length +
           " signed orders keep separate production copies. Purchased downloads stay available.",
@@ -105,19 +109,20 @@ export default function Account() {
             </a>
           </div>
           <SignIn
-            staff={next.startsWith("/admin/")}
-            onSigned={(u) => {
-              if (u.role !== "buyer") location.assign(next.startsWith("/admin/") ? next : "/admin/");
-              else if (next && !next.startsWith("/admin")) location.assign(next);
+            onCancel={next ? () => location.assign(next) : undefined}
+            onSigned={() => {
+              if (next) location.replace(next);
               else void run(async () => {});
             }}
           />
         </section>
+        <AccessHelp />
       </SystemShell>
     );
   const pet = view.pets.find((p: Row) => p.id === selected);
   const items = view.assets.filter((a: Row) => a.pet_id === selected);
   const choose = (key: string) => {
+    fileSeq.current++; setPhotoHint(""); setProgress(0);
     select(key);
     edit(null);
     setImage("");
@@ -137,11 +142,7 @@ export default function Account() {
           </h1>
         </div>
         <div className="pp-row">
-          {view.user.role !== "buyer" && (
-            <a className="pp-btn" href="/admin/">
-              管理工作台
-            </a>
-          )}
+          <a className="pp-btn" href="/lab/">My projects ↗</a>
           <a className="pp-btn" href="/wallet/">
             {balance ?? "…"} credits
           </a>
@@ -306,7 +307,9 @@ export default function Account() {
                   e.preventDefault();
                   const el = e.currentTarget;
                   void run(async () => {
-                    await api("photo.add", { petId: selected, image, consent: true });
+                    setProgress(0);
+                    await uploadPhoto({petId: selected, image, consent:true, onProgress:(received,size) => setProgress(Math.round(100*received/size))});
+                    setPhotoHint(""); setProgress(0);
                     el.reset();
                     setImage("");
                   });
@@ -316,13 +319,22 @@ export default function Account() {
                   Add a clear photo of {pet.name}
                   <input
                     type="file"
+                    disabled={busy}
                     accept="image/jpeg,image/png,image/webp"
                     onChange={async (e) => {
                       const f = e.target.files?.[0];
-                      setImage("");
+                      e.target.value = "";
                       if (!f) return;
-                      if (f.size > 12582912) return setError("Choose a photo under 12 MiB.");
-                      setImage(await dataUrl(f));
+                      const seq = ++fileSeq.current;
+                      setError("");
+                      try {
+                        const checked = await validatePhoto(f);
+                        const next = await dataUrl(f);
+                        if (seq !== fileSeq.current) return;
+                        setPhotoHint(checked.warning || ""); setImage(next); setProgress(0);
+                      } catch (err) {
+                        if (seq === fileSeq.current) setError((err as Error).message);
+                      }
                     }}
                   />
                 </label>
@@ -331,10 +343,12 @@ export default function Account() {
                     type="button"
                     className="pp-link"
                     onClick={async () => {
+                      const seq=++fileSeq.current;
                       try {
                         const response = await fetch("/gallery-art/captain-club-photo.webp");
                         if (!response.ok) throw Error();
-                        setImage(await dataUrl(await response.blob()));
+                        const sample = await dataUrl(await response.blob());
+                        if(seq===fileSeq.current) setImage(sample);
                       } catch {
                         setError("Sample unavailable.");
                       }
@@ -343,11 +357,13 @@ export default function Account() {
                     Try a sample photo of Captain
                   </button>
                 )}
+                {photoHint && <p role="status">{photoHint}</p>}
+                {progress > 0 && busy && <progress value={progress} max={100} aria-label="Saving photo" />}
                 {image && (
                   <img src={image} alt="Photo to be saved" style={{ maxHeight: 180, objectFit: "contain" }} />
                 )}
                 <label>
-                  <input type="checkbox" required />I have permission to save this picture privately until I
+                  <input type="checkbox" key={image ? fileSeq.current : 0} required />I have permission to save this picture privately until I
                   remove it. AI processing and gallery display are separate choices.
                 </label>
                 <button className="pp-btn" disabled={!image || busy}>
@@ -493,6 +509,7 @@ export default function Account() {
             </a>{" "}
             first.
           </p>
+          <p className="pp-muted">An account closure request opens a review. It won’t delete your photos or clear any credits. We’ll check your orders and balance with you first.</p>
           <select aria-label="Topic" name="category">
             <option value="support">Account or project help</option>
             <option value="account-closure">Request account closure</option>

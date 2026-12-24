@@ -49,3 +49,70 @@ CREATE INDEX IF NOT EXISTS pp_thread ON pp_messages(ticket_id,id);
 CREATE INDEX IF NOT EXISTS pp_cases_owner ON pp_tickets(user_id,status,category);
 CREATE INDEX IF NOT EXISTS pp_permission ON pp_consents(user_id,purpose,ref);
 CREATE INDEX IF NOT EXISTS pp_messages_by_date ON pp_tickets(status,followup);
+
+-- S2.6: one short-lived upload receipt per owner/pet/content. Chunks are never public files.
+CREATE TABLE IF NOT EXISTS pp_uploads (
+ id text PRIMARY KEY, user_id text NOT NULL REFERENCES users, pet_id text NOT NULL REFERENCES pets,
+ digest text NOT NULL, mime text NOT NULL, size integer NOT NULL CHECK (size BETWEEN 12 AND 12582912),
+ received integer NOT NULL DEFAULT 0 CHECK (received BETWEEN 0 AND size),
+ asset_id text REFERENCES assets, consent_version text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+ UNIQUE (user_id, pet_id, digest)
+);
+CREATE INDEX IF NOT EXISTS pp_uploads_expiry ON pp_uploads(expires_at);
+CREATE TABLE IF NOT EXISTS pp_upload_chunks (
+ upload_id text NOT NULL REFERENCES pp_uploads ON DELETE CASCADE,
+ start_byte integer NOT NULL CHECK(start_byte >= 0),
+ payload bytea NOT NULL CHECK(octet_length(payload) BETWEEN 1 AND 221184),
+ PRIMARY KEY(upload_id, start_byte)
+);
+
+-- Buyer OTP delivery receipts. Never persist the code, message or provider auth.
+CREATE TABLE IF NOT EXISTS pp_login_delivery (
+ challenge_id text PRIMARY KEY REFERENCES challenges(id) ON DELETE CASCADE,
+ channel text NOT NULL CHECK (channel IN ('local','resend')),
+ state text NOT NULL CHECK (state IN ('sending','accepted','delivered','delayed','failed','unknown')),
+ remote_id text, checked_at timestamptz NOT NULL DEFAULT now(), attempts int NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS pp_login_expiry ON challenges(expires);
+
+-- Staff logins never accept a buyer session or the legacy shared credential.
+CREATE TABLE IF NOT EXISTS pp_staff_mfa(
+ user_id text PRIMARY KEY REFERENCES users, credential_id text NOT NULL, last_step bigint NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pp_staff_sessions(
+ token text PRIMARY KEY, user_id text NOT NULL REFERENCES users, credential_id text NOT NULL,
+ role text NOT NULL CHECK (role IN ('owner','operator','creator','factory','warehouse')),
+ verified_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pp_staff_owner ON pp_staff_sessions(user_id);
+
+-- A project may begin as an idea. Versions point at private assets, never at file URLs.
+CREATE TABLE IF NOT EXISTS pp_project_roles (
+ id text PRIMARY KEY, user_id text NOT NULL REFERENCES users, pet_id text NOT NULL REFERENCES pets,
+ reference_id text NOT NULL REFERENCES assets, style text NOT NULL CHECK(style IN ('ink','wash')),
+ features text NOT NULL, version int NOT NULL CHECK(version>0), parent_id text REFERENCES pp_project_roles,
+ created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(user_id,pet_id,style,version)
+);
+CREATE TABLE IF NOT EXISTS pp_projects (
+ id text PRIMARY KEY, user_id text NOT NULL REFERENCES users, revision int NOT NULL CHECK(revision>0),
+ name text NOT NULL, entry text NOT NULL CHECK(entry IN ('photo','bandana','creative','box')),
+ target text CHECK(target='bandana'), placement jsonb NOT NULL,
+ pet_id text REFERENCES pets, asset_id text REFERENCES assets, role_id text REFERENCES pp_project_roles,
+ creative_id text, creative_version int, box_id text, box_version int,
+ original text, copied_from text REFERENCES pp_projects, updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ CHECK (pet_id IS NOT NULL OR (asset_id IS NULL AND role_id IS NULL AND creative_id IS NULL AND box_id IS NULL)),
+ CHECK (role_id IS NULL OR asset_id IS NOT NULL), UNIQUE(user_id,original)
+);
+CREATE INDEX IF NOT EXISTS pp_projects_owner ON pp_projects(user_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS pp_project_versions (
+ project_id text NOT NULL REFERENCES pp_projects, revision int NOT NULL, snapshot jsonb NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(project_id, revision)
+);
+
+-- Login help is independent of any customer record. Only a private reference unlocks the reply.
+CREATE TABLE IF NOT EXISTS pp_access_help (
+ id text PRIMARY KEY, lookup_hash text NOT NULL UNIQUE, body text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), reply text, replied_at timestamptz, agent text REFERENCES users
+);
+CREATE INDEX IF NOT EXISTS pp_help_pending ON pp_access_help(created_at) WHERE replied_at IS NULL;

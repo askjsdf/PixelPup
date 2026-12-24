@@ -1,16 +1,19 @@
 import { localJPEG } from "./project";
+import { checkPhotoType, inspectPhoto } from "../validatePhoto";
 
 export function checkPhoto(mime: string, size: number, bytes: Uint8Array) {
+  checkPhotoType(mime, size);
   const starts = (...signature: number[]) => signature.every((n, i) => bytes[i] === n);
   const valid =
     (mime === "image/jpeg" && starts(255, 216, 255)) ||
     (mime === "image/png" && starts(137, 80, 78, 71, 13, 10, 26, 10)) ||
     (mime === "image/webp" && starts(82, 73, 70, 70) && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP");
-  if (!valid || size > 12 * 1024 * 1024) throw new Error("Choose a JPG, PNG or WebP up to 12 MB.");
+  if (!valid) throw new Error("Choose a JPG, PNG or still WebP up to 12 MiB.");
 }
 
 export async function readPhoto(file: File) {
-  checkPhoto(file.type, file.size, new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  checkPhotoType(file.type, file.size);
+  inspectPhoto(new Uint8Array(await file.arrayBuffer()), file.type);
   const photo = await createImageBitmap(file).catch(() => null);
   if (!photo) throw new Error("I couldn’t open that photo. Try another one.");
   try {

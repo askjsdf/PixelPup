@@ -1,3 +1,5 @@
+import { attachDraft, projectRole } from "./projects";
+import { permittedAsset } from "./assetPermission";
 import { type DB, type User, tx, audit, need, id, notify, readFile, putFile, setPrivate } from "./db";
 import { reserve, settle, release, lockWallet, wallet, reverseSpend } from "./moneyLedger";
 import {
@@ -86,13 +88,20 @@ async function source(db: DB, user: User, assetId: string, petId: string) {
   const row = (
     await db.query(
       `select a.id,a.kind,a.file_id,p.name from assets a join pets p on p.id=a.pet_id
-    where a.id=$1 and a.user_id=$2 and p.user_id=$2 and p.id=$3 and not a.deleted and not p.archived
-    and (a.expires_at is null or a.expires_at>now()) for share of a,p`,
+    where a.id=$1 and a.user_id=$2 and p.user_id=$2 and p.id=$3 and not p.archived
+    and ${permittedAsset} for share of a,p`,
       [uuid(assetId), user.id, uuid(petId)],
     )
   ).rows[0];
   need(row, "Choose an available photo for this pup.", 404);
   return row;
+}
+async function character(db: DB, user: User, petId: string, d: Row) {
+  if (!d.roleId) return {};
+  const role = await projectRole(db,user,petId,uuid(d.roleId),"creative");
+  need(role.reference_id === d.sourceId && d.style === (role.style==="ink"?"graphic":"wash") &&
+    d.traits===role.features, "Reopen the character or start with your original photo.", 409);
+  return {roleId:role.id};
 }
 async function project(db: DB, user: User, d: Row) {
   const petId = uuid(d.petId),
@@ -103,6 +112,7 @@ async function project(db: DB, user: User, d: Row) {
   need(pet, "Choose an active pup first.", 404);
   const data = {
     ...briefFor(kind, pet.name, d),
+    ...(await character(db,user,petId,d)),
     sourceId: d.sourceId ? uuid(d.sourceId) : "",
     referenceId: d.referenceId ? uuid(d.referenceId) : "",
     label: clean(d.label || pet.name + " · " + kind, 54),
@@ -127,6 +137,7 @@ async function project(db: DB, user: User, d: Row) {
     need(latest, "Project not found.", 404);
     return { conflict: true, latest };
   }
+  await attachDraft(db,user,d,"creative",record.rows[0].id);
   return record.rows[0];
 }
 async function own(db: DB, user: User, jobId: string, lock = false) {
@@ -162,7 +173,7 @@ async function queue(db: DB, user: User, d: Row) {
   const ref = d.referenceId ? await source(db, user, d.referenceId, petId) : null;
   need(!ref || ref.kind === "photo", "Use a photograph as a second reference.");
   need(src.kind === "photo" || kind === "stickers", "Choose a photo for your portrait.");
-  const brief = briefFor(kind, src.name, d);
+  const brief = { ...briefFor(kind, src.name, d), ...(await character(db,user,petId,d)) };
   const skill = (await db.query("select * from creative_skills where kind=$1 for update", [kind])).rows[0];
   need(skill && !skill.paused, "This collection is temporarily paused.", 409);
   const version =
@@ -209,6 +220,7 @@ async function queue(db: DB, user: User, d: Row) {
       )
     ).rows[0];
     need(pr && pr.rev === d.rev, "Another device saved this project. Reload or make a copy.", 409);
+    need((pr.data.roleId || "") === (d.roleId || ""), "Reopen the selected character before starting.", 409);
   }
   const estimate = engine === "local" ? 0 : config.cost * 2;
   const daily = (
@@ -375,6 +387,7 @@ async function validInputs(db: DB, j: Row) {
     need(!p.expired && p.unlocked_at, "Source expired.", 409);
     return;
   }
+  if (j.brief.roleId) await character(db,userFor(j),j.pet_id,{ ...j.brief,sourceId:j.source_id });
   if (j.engine !== "local") {
     const consent = await db.query(
       "select id from pp_consents where user_id=$1 and purpose='creative' and ref=$2 and version=$3 and revoked is null and (expiry is null or expiry>now()) for share",

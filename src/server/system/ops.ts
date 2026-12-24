@@ -1,3 +1,5 @@
+import { replyAccessHelp } from "./accessHelp";
+import { wallet, lockWallet } from "./moneyLedger";
 import { threads } from "./tickets";
 import { metrics } from "./metrics";
 import { type DB, type User, need, audit, notify, id, readFile } from "./db";
@@ -44,6 +46,7 @@ export async function ops(db: DB, op: string, d: any, u: User) {
     operator = owner || u.role === "operator";
   need(operator, "Operations access required.", 403);
   const rows = async (sql: string, args: any[] = []) => (await db.query(sql, args)).rows;
+  if (op === "ops.replyAccess") return replyAccessHelp(db, d, u);
   if (op === "ops.overview") {
     const q = text(d.query, 80, false);
     const tickets = await rows(
@@ -87,6 +90,7 @@ export async function ops(db: DB, op: string, d: any, u: User) {
       : [];
     return {
       tickets,
+      accessHelp: await rows("select id,body,created_at from pp_access_help where replied_at is null order by created_at limit 50"),
       warnings,
       stats,
       auditLog,
@@ -116,6 +120,16 @@ export async function ops(db: DB, op: string, d: any, u: User) {
       "请求有新进展，请刷新后回复。",
       409,
     );
+    if (t.category === "account-closure" && status === "closed") {
+      need(owner, "仅店主可结案。", 403);
+      await lockWallet(db,t.user_id);
+      const balance=await wallet(db,t.user_id);
+      need(!balance.available && !balance.reserved && !balance.frozen, "存在可用、预留或冻结积分，请先联系顾客确认处理办法。",409);
+      const pending=await db.query("select 1 from pp_box_orders where user_id=$1 and stage not in ('delivered','cancelled','refunded') limit 1",[t.user_id]);
+      need(!pending.rowCount,"仍有订单待处理。",409);
+      // Close the support case only. This does not authorize deleting a customer or their ledger.
+      await audit(db,u.id,"closure.reviewed",t.id);
+    }
     need(t.category !== "removal" || status !== "closed", "素材清理由清理任务核验后关闭。");
     need(t.category !== "account-closure" || owner, "店主权限。", 403);
     need(status !== "closed" || reply, "关闭前需填写回复。");

@@ -5,18 +5,23 @@ import {
   acceptLocal,
   cookieName,
   challenge,
+  loginDelivery,
   verify,
   who,
   rate,
   logout,
   text,
 } from "../../server/system/identity";
+import { accessHelp } from "../../server/system/accessHelp";
 import { catalog, updateCatalog } from "../../server/system/catalog";
 import { account, photoUpload } from "../../server/system/accounts";
 import { money } from "../../server/system/money";
 import { creative, publicSkills } from "../../server/system/creative";
 import { commerce } from "../../server/system/commerce";
 import { ops, posts } from "../../server/system/ops";
+import { staffAction, staffCookie, staffLogin, staffLogout, staffRoster, staffSession } from "../../server/system/staff";
+import { projects } from "../../server/system/projects";
+import { upload } from "../../server/system/upload";
 export const config = { api: { bodyParser: { sizeLimit: "18mb" } } };
 async function dispatch(req: NextApiRequest, res: NextApiResponse) {
   acceptLocal(req.headers.host, req.headers.origin, true);
@@ -31,12 +36,18 @@ async function dispatch(req: NextApiRequest, res: NextApiResponse) {
   if (["commerce.act", "commerce.service"].includes(op) && typeof d.image === "string")
     need(Buffer.byteLength(JSON.stringify(d)) < 8 * 1024 * 1024, "File too large.", 413);
   else if (op !== "photo.add") need(Buffer.byteLength(JSON.stringify(d)) < 320000, "Request too large.", 413);
-  const token = req.cookies[cookieName];
+  const staff = req.body.scope === "staff";
+  const cookie = staff ? staffCookie : cookieName;
+  const token = req.cookies[cookie];
   const set = (s: string, seconds: number) =>
     res.setHeader(
       "Set-Cookie",
-      cookieName + "=" + s + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + seconds,
+      cookie + "=" + s + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + seconds,
     );
+  if (!staff && op === "public.contact") {
+    await rate("login-help:" + hash(req.socket.remoteAddress || ""), 12, 3600);
+    return tx(db => accessHelp(db, d));
+  }
   if (op === "public.health") {
     const checks = await health();
     return { mode: "local", checks, check: process.env.PP_TEST === "1" ? process.env.PP_CHECK_ID : undefined };
@@ -51,21 +62,34 @@ async function dispatch(req: NextApiRequest, res: NextApiResponse) {
   if (op === "public.skills") return tx(publicSkills);
   if (op === "public.posts") return tx(posts);
   if (op === "catalog") return tx((db) => catalog(db));
-  if (op === "auth.request") {
+  if (staff && op === "staff.login") {
+    await rate("staff-ip:" + hash(req.socket.remoteAddress || ""), 60, 600);
+    const { session, user, freshUntil } = await staffLogin(d, token);
+    set(session, 3600);
+    return { user, freshUntil };
+  }
+  if (staff && op === "staff.logout") {
+    await staffLogout(token);
+    set("", 0);
+    return {};
+  }
+  if (!staff && op === "auth.request") {
     await rate("request:" + hash(req.socket.remoteAddress || ""), 40, 3600);
     return challenge(d.email);
   }
-  if (op === "auth.verify") {
-    const { session, user } = await verify(d, token);
-    set(session, user.role === "buyer" ? 86400 : 3600);
+  if (!staff && op === "auth.delivery") return loginDelivery(d.challenge);
+  if (!staff && op === "auth.verify") {
+    const { session, user } = await verify(d, token, text(req.body.expected,80,false));
+    set(session, 86400);
     return { user };
   }
-  if (op === "auth.logout") {
+  if (!staff && op === "auth.logout") {
     await logout(token);
     set("", 0);
     return {};
   }
-  const u = await who(token);
+  const info = staff ? await staffSession(token, staffAction(op)) : null;
+  const u = staff ? info?.user : await who(token);
   if (!u && op === "me") return { user: null, pets: [], assets: [], notifications: [] };
   need(u, "Sign in to continue.", 401);
   need(
@@ -73,13 +97,25 @@ async function dispatch(req: NextApiRequest, res: NextApiResponse) {
     "The active account changed. Refresh to protect your work.",
     409,
   );
+  if (staff) {
+    if (op === "me") return info;
+    if (op === "staff.renew") {
+      const {session, user, freshUntil} = await staffLogin(d, token, u);
+      set(session, 3600);
+      return {user, freshUntil};
+    }
+    if (op === "staff.list") return staffRoster(u);
+    if (op === "staff.setEnabled") return staffRoster(u,d);
+  }
+  if (op.startsWith("project.")) return tx((db) => projects(db, op, d, u));
+  if (op.startsWith("upload.")) return upload(op, d, u);
   if (op === "photo.add") {
     await rate("upload:" + u.id, 30, 300);
     return photoUpload(d, u);
   }
   if (op.startsWith("creative.")) return creative(op, d, u);
   if (op.startsWith("commerce.")) return commerce(op, d, u);
-  if (op.startsWith("money.")) return money(op, d, u);
+  if (op.startsWith("money.")) return money(op, d, u, staff ? token : undefined);
   if (op.startsWith("ops.")) return tx((db) => ops(db, op, d, u));
   if (op === "catalog.update") return tx((db) => updateCatalog(db, u, d));
   return tx((db) => account(db, op, d, u));
@@ -91,12 +127,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (e) {
     if (e instanceof RequestError && [401, 403, 404].includes(e.status) && process.env.PP_MODE === "local") {
       const op = String(req.body?.op || "");
+      const staff = req.body?.scope === "staff";
+      const token = req.cookies?.[staff ? staffCookie : cookieName];
       if (
         /^[a-zA-Z.]{1,50}$/.test(op) &&
         req.headers.origin === "http://" + req.headers.host &&
-        req.cookies?.[cookieName]
+        token
       ) {
-        await who(req.cookies[cookieName])
+        await (staff ? staffSession(token).then(info=>info?.user) : who(token))
           .then((u) => tx((db) => audit(db, u?.id || null, "access.denied", op, { status: e.status })))
           .catch(() => {});
       }

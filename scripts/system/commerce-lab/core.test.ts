@@ -44,7 +44,7 @@ test("S1.7 / A1.6 • PixelPup only, no Vendure runtime", async (t) => {
     await db.query("insert into pets(id,user_id,name) values($1,$2,'Sample')", [pet, buyer.id]);
     const file = await putFile(db, buyer.id, await sample(1350), "image/png", "lab.png");
     await db.query(
-      "insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'sample')",
+      "with sample as (insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'sample') returning id,user_id) insert into pp_consents(id,user_id,purpose,ref,version) select id,user_id,'private-storage',id,'test-fixture' from sample",
       [main, buyer.id, pet, file],
     );
   });

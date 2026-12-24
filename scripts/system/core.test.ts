@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tx, id, root, putFile, type User } from "../../src/server/system/db";
 import { account, photoUpload, personalFile } from "../../src/server/system/accounts";
+import { staffLogin } from "../../src/server/system/staff";
+import { credentials } from "./staff-fixture.mjs";
 import { verify, challenge, logout, who, acceptLocal } from "../../src/server/system/identity";
 import { catalog, updateCatalog } from "../../src/server/system/catalog";
 import { mailTick } from "../../src/server/system/queue";
@@ -12,11 +14,11 @@ assert.equal(process.env.PP_TEST, "1");
 const call = (op: string, d: any, u: User) => tx((db) => account(db, op, d, u));
 const admin = (op: string, d: any, u: User) => tx((db) => ops(db, op, d, u));
 async function signed(email: string) {
+  if (email.endsWith("@pixelpup.test")) return staffLogin(await credentials(email));
   const c = await challenge(email);
   return verify({
     ...c,
     code: c.inbox,
-    key: c.staff ? readFileSync(join(root, "staff.key"), "utf8") : undefined,
   });
 }
 test("M0/M1/M6 local boundary, identity, ownership & release", async (t) => {
@@ -25,8 +27,8 @@ test("M0/M1/M6 local boundary, identity, ownership & release", async (t) => {
     assert.throws(() => acceptLocal("localhost:3020", "http://localhost:3021", true));
     assert.throws(() => acceptLocal("localhost:3020", undefined, true));
     await assert.rejects(challenge("example@example.org"));
-    const c = await challenge("operator@pixelpup.test");
-    await assert.rejects(verify({ ...c, code: c.inbox }));
+    await assert.rejects(challenge("operator@pixelpup.test"));
+    await assert.rejects(staffLogin({ email:"operator@pixelpup.test", password:"invalid" }));
   });
   await t.test("US01 resend, lockout, one use, expiration, logout and independent addresses", async () => {
     const email = "luna+new@example.test",

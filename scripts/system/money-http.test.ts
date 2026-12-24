@@ -6,8 +6,7 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { credentials } from "./staff-fixture.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import handler from "../../src/pages/api/system";
 import { id, root, tx } from "../../src/server/system/db";
@@ -53,14 +52,14 @@ test("M2 • authenticated HTTP rehearsal", async (t) => {
       }
     }
     assert.ok(ready);
-    const staff = readFileSync(join(root, "staff.key"), "utf8").trim();
-    function client() {
+    const staff = await credentials("owner@pixelpup.test");
+    function client(scope = "buyer") {
       let cookie = "";
       async function post(op: string, data: unknown = {}, expected = 200, referer = origin) {
         const response = await fetch(origin + "/api/system/", {
           method: "POST",
           headers: { "Content-Type": "application/json", origin: referer, cookie },
-          body: JSON.stringify({ op, data }),
+          body: JSON.stringify({ op, data, scope }),
         });
         const body = await response.json();
         assert.equal(
@@ -74,16 +73,16 @@ test("M2 • authenticated HTTP rehearsal", async (t) => {
       }
       return {
         post,
-        login: async (email: string, key = "") => {
+        login: async (email: string) => {
           const { challenge, inbox } = await post("auth.request", { email });
-          return (await post("auth.verify", { challenge, code: inbox, key })).user;
+          return (await post("auth.verify", { challenge, code: inbox })).user;
         },
       };
     }
-    const owner = client(),
+    const owner = client("staff"),
       buyer = client(),
       stranger = client();
-    await owner.login("owner@pixelpup.test", staff);
+    await owner.post("staff.login", staff);
     await buyer.login("spot@example.test");
     await stranger.login("pup@example.test");
     const post = buyer.post,
@@ -112,8 +111,10 @@ test("M2 • authenticated HTTP rehearsal", async (t) => {
       await stranger.post("money.appeal", { serial: move.serial, reason: "Not my entry" }, 400);
       assert.ok((await admin("money.admin")).issues.some((r: any) => r.id === "appeal-" + move.serial));
       const args = { id: p, key: id(), delta: 2, memo: "Correction by owner" };
-      await admin("money.adjust", args, 403);
-      for (let i = 0; i < 2; i++) await admin("money.adjust", { ...args, credential: staff });
+      await tx(db=>db.query("update pp_staff_sessions set verified_at=now()-interval '10 minutes'"));
+      await admin("money.adjust", args, 428);
+      await admin("staff.renew", {...staff, code: staff.next(1)});
+      for (let i = 0; i < 2; i++) await admin("money.adjust", args);
       assert.equal((await post("money.history")).available, 14);
     });
     await t.test("P02 • pending cannot be resubmitted or cancelled", async () => {

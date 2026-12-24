@@ -1,65 +1,17 @@
+import { permittedAsset } from "./assetPermission";
 import { requestHelp } from "./tickets";
 import { impact, requestRemoval } from "./privacy";
-import sharp from "sharp";
-import { tx, need, id, audit, notify, putFile, readFile, type DB, type User } from "./db";
+import { tx, need, id, audit, readFile, type DB, type User } from "./db";
 import { text, sessionView } from "./identity";
 
-export async function photoUpload(data: any, user: User) {
-  need(data.consent === true && typeof data.image === "string", "Confirm the private upload first.");
-  const petId = text(data.petId, 80),
-    payload = data.image.match(/^data:image\/(png|jpeg|webp);base64,([a-zA-Z0-9+/=]+)$/);
-  need(payload, "Choose a JPEG, PNG or still WebP image.");
-  const raw = Buffer.from(payload[2], "base64");
-  need(raw.length <= 12 * 1024 * 1024, "Choose a photo under 12 MiB.");
-  const image = sharp(raw, { limitInputPixels: 36000000, failOn: "error", sequentialRead: true });
-  const meta = await image.metadata().catch(() => null);
-  need(
-    meta && meta.format === payload[1] && (meta.pages ?? 1) === 1 && meta.width && meta.height,
-    "Use a single, readable photo.",
-  );
-  const normalized = await image
-    .rotate()
-    .toColourspace("srgb")
-    .jpeg({ quality: 96, chromaSubsampling: "4:4:4" })
-    .toBuffer({ resolveWithObject: true })
-    .catch(() => null);
-  need(normalized, "This photo couldn't be opened.");
-  const { width, height } = normalized.info,
-    assetId = id();
-  return tx(async (db) => {
-    const {
-      rows: [p],
-    } = await db.query("select * from pets where user_id=$1 and id=$2 and not archived for update", [
-      user.id,
-      petId,
-    ]);
-    need(p, "Choose one of your pets.", 404);
-    const quota = (
-      await db.query("select count(*) from assets where user_id=$1 and not deleted and kind='photo'", [
-        user.id,
-      ])
-    ).rows[0];
-    need(+quota.count < 60, "Your test library holds up to 60 photos.");
-    const fileId = await putFile(db, user.id, normalized.data, "image/jpeg", p.name + "-photo.jpg");
-    await db.query(
-      "insert into assets(id,user_id,pet_id,file_id,kind,label,printable,details) values($1,$2,$3,$4,'photo',$5,true,$6)",
-      [assetId, user.id, petId, fileId, p.name + " · " + width + " × " + height, { width, height }],
-    );
-    await db.query(
-      "insert into pp_consents(id,user_id,purpose,ref,version) values($1,$2,'private-storage',$3,'local-v1')",
-      [id(), user.id, assetId],
-    );
-    await audit(db, user.id, "asset.upload", assetId);
-    return { id: assetId, previewId: fileId, width, height };
-  });
-}
+export { photoUpload } from "./upload";
 export async function personalFile(u: User, f: string, download = false) {
   return tx(async (db) => {
     const {
       rows: [file],
     } = await db.query(
       `select name,mime from files f where f.user_id=$1 and f.id=$2 and not f.private and not f.deleted
-  and not exists(select 1 from assets where file_id=f.id and (kind='art' or deleted or expires_at<=now()))
+  and not exists(select 1 from assets a where a.file_id=f.id and (a.kind='art' or not ${permittedAsset}))
   and not exists(select 1 from creative_files where file_id=f.id and expires_at<=now())`,
       [u.id, f],
     );

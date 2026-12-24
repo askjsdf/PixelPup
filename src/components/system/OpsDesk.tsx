@@ -132,6 +132,22 @@ export function Dashboard({ go, owner }: { go: (s: string) => void; owner: boole
               </div>
             </details>
           )}
+          {!!v.accessHelp?.length && <h2>无法登录的访客</h2>}
+          {v.accessHelp?.map((item:Row) => <form key={item.id} className="pp-card pp-stack" onSubmit={async e=>{
+            e.preventDefault();
+            try {
+              const reply = new FormData(e.currentTarget).get("reply");
+              await api("ops.replyAccess",{id:item.id, reply});
+              await refresh();
+            } catch(e){fail((e as Error).message);}
+          }}>
+            <b>登录求助 · {item.id.slice(0,8)}</b>
+            <p>{item.body}</p>
+            <label className="pp-field">回复仅凭本次查询码查看。勿提供或索取验证码、账户信息及链接。
+              <textarea name="reply" required minLength={5} maxLength={900}/>
+            </label>
+            <button className="pp-btn">回复并结案</button>
+          </form>)}
           <h2>客户请求</h2>
           {!v.tickets.length && <p>暂无请求。</p>}
           {v.tickets.map((t: Row) => (

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { verifyStaffExport } from "./staff-export";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -67,7 +68,7 @@ test("M4/M5 • proof, payment, release, custody, tracking and aftercare", async
       const bytes = await sample(a === small ? 490 : 1350, a === alt ? "#11888a" : "#e54a36");
       const f = await putFile(db, buyer.id, bytes, "image/png", "fiction.png");
       await db.query(
-        "insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'demo')",
+        "with sample as (insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'demo') returning id,user_id) insert into pp_consents(id,user_id,purpose,ref,version) select id,user_id,'private-storage',id,'test-fixture' from sample",
         [a, buyer.id, pet, f],
       );
     }
@@ -216,6 +217,7 @@ test("M4/M5 • proof, payment, release, custody, tracking and aftercare", async
         if (pack.factory === "B") await assert.rejects(commerceFile(factory, pack.id));
         const download = await commerceFile(pack.factory === "A" ? factory : owner, pack.id);
         assert.equal(hash(download.bytes), pack.digest);
+        if (pack.factory === "A") await verifyStaffExport(pack.id, download.bytes);
         const zip = unzipSync(download.bytes);
         const content = strFromU8(zip["SIMULATION.json"]);
         assert.ok(
@@ -461,7 +463,7 @@ test("M4/M5 • proof, payment, release, custody, tracking and aftercare", async
         await db.query("insert into pets(id,user_id,name) values($1,$2,'Ziggy')", [newPet, buyer.id]);
         const f = await putFile(db, buyer.id, await sample(1100, "#7058aa"), "image/png", "ziggy.png");
         await db.query(
-          "insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'second')",
+          "with sample as (insert into assets(id,user_id,pet_id,file_id,kind,printable,label) values($1,$2,$3,$4,'photo',true,'second') returning id,user_id) insert into pp_consents(id,user_id,purpose,ref,version) select id,user_id,'private-storage',id,'test-fixture' from sample",
           [secondAsset, buyer.id, newPet, f],
         );
       });

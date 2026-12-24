@@ -1,3 +1,4 @@
+import { permittedAsset } from "./assetPermission";
 import sharp from "sharp";
 import { createHash } from "node:crypto";
 import { zipSync, strToU8 } from "fflate";
@@ -110,7 +111,7 @@ export async function sources(db: DB, user: string, d: Design, cfg: Preset, proo
   const keys = [...new Set([d.main, ...facesOf(cfg.skus).map((f) => artwork(d, f))].filter(Boolean))].sort();
   const { rows } = await db.query(
     `select a.id,a.file_id,f.digest from assets a join files f on a.file_id=f.id
-   where a.user_id=$1 and a.pet_id=$2 and a.kind in ('art','photo') and a.printable and not a.deleted
+   where a.user_id=$1 and a.pet_id=$2 and a.kind in ('art','photo') and a.printable and ${permittedAsset}
    and (a.expires_at is null or a.expires_at>clock_timestamp()) and a.id=any($3::text[]) and f.user_id=a.user_id and not f.deleted order by a.id for share`,
     [user, d.pet, keys],
   );

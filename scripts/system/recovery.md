@@ -39,7 +39,7 @@ node scripts/system/recover.mjs restore ID
 ## 保密与边界
 
 - 私有目录权限 0700，副本文件权限 0600。包含本机员工密钥、运行密钥、客户文件和业务记录。禁止提交、发布、发给第三方或放入公共静态站目录。
-- 备份只包含 pg-lite、objects、gateway/payments.sqlite、runtime.key 和 staff.key。排除临时网络令牌、运行锁、其他测试库和 .env。启用 S3 或原生 PostgreSQL 时应使用对应的独立恢复方案。
+- 备份只包含 pg-lite、objects、gateway/payments.sqlite、runtime.key。旧备份中的 staff.key 可兼容读取，登录不再使用。员工独立验证器与口令文件不进备份，恢复到新目录后需重新注册。排除临时网络令牌、运行锁、其他测试库和 .env。启用 S3 或原生 PostgreSQL 时应使用对应的独立恢复方案。
 - 每次完整备份和恢复都会额外占用一份数据空间，失败时保留不完整目录供本机排查。可先检查磁盘容量，再决定是否继续。默认没有自动删除或自动覆盖。
 - 本机同盘快照用于演练和排查，无法覆盖整机或磁盘损坏。商用前仍需隔离的加密备份、独立密钥管理、恢复时间和数据丢失容忍度实测。
 

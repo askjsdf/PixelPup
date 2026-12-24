@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
+import SignIn from "./SignIn";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeft,
@@ -20,6 +21,8 @@ import {
   Upload,
 } from "lucide-react";
 import { api, dataUrl } from "./client";
+import { uploadPhoto } from "./uploadPhoto";
+import { validatePhoto, photoLimit } from "../../lib/validatePhoto";
 import CreativeMarks, { CreativeBoxes, type Mark } from "./CreativeMarks";
 
 type Data = Record<string, any>;
@@ -49,6 +52,9 @@ const initial = {
   title: "",
   label: "",
   traits: "",
+  roleId: "",
+  labId: "",
+  labRevision: 0,
   story: "",
   referenceId: "",
 };
@@ -322,18 +328,27 @@ function MyWork({ data, open }: { data: Data; open: (j: Data) => void }) {
 }
 
 function PhotoPicker({
+  initialUser,
+  onSignedIn,
   petId,
   onAdd,
   onCancel,
 }: {
+  initialUser?: Data;
+  onSignedIn: () => Promise<Data>;
   petId: string;
   onAdd: (pet: string, id: string) => Promise<void>;
   onCancel: () => void;
 }) {
+  const [login, showLogin] = useState(false);
+  const [profile, chooseProfile] = useState("");
+  const [profiles, listProfiles] = useState<Data[]>([]);
   const [src, setSrc] = useState(""),
     [name, setName] = useState(""),
     [error, setError] = useState(""),
     [hint, setHint] = useState(""),
+    [reading, setReading] = useState(false),
+    [progress, setProgress] = useState(0),
     [busy, setBusy] = useState(false);
   const [zoom, scale] = useState(1),
     [x, moveX] = useState(50),
@@ -343,17 +358,24 @@ function PhotoPicker({
     canvas = useRef<HTMLCanvasElement>(null),
     image = useRef<HTMLImageElement | null>(null),
     pup = useRef(petId);
+  useEffect(() => {
+    if (!src) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [src]);
   const reset = () => {
     scale(1);
     moveX(50);
     moveY(50);
   };
   async function read(file?: File) {
-    if (!file) return;
+    if (!file || busy) return;
     const token = ++seq.current;
+    setReading(true);
     try {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024)
-        throw Error("Choose a still JPG, PNG or WebP under 12 MiB.");
+      await validatePhoto(file);
+      if (token !== seq.current) return;
       const raw = await dataUrl(file),
         img = new Image();
       img.src = raw;
@@ -380,11 +402,14 @@ function PhotoPicker({
       );
       image.current = img;
       setSrc(raw);
+      setProgress(0);
       setError("");
       reset();
       allow(false);
     } catch (e) {
       if (token === seq.current) setError(e instanceof Error ? e.message : "Please try a different photo.");
+    } finally {
+      if (token === seq.current) setReading(false);
     }
   }
   useEffect(() => {
@@ -394,22 +419,35 @@ function PhotoPicker({
     const w = img.naturalWidth,
       h = img.naturalHeight,
       size = Math.min(w, h) / zoom;
-    c.width = c.height = Math.min(4096, Math.round(size));
+    c.width = c.height = Math.max(1, Math.round(size));
     const ctx = c.getContext("2d")!;
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, ((w - size) * x) / 100, ((h - size) * y) / 100, size, size, 0, 0, c.width, c.height);
   }, [src, x, y, zoom]);
   async function send() {
-    if (!canvas.current || busy || !consent) return;
+    if (!canvas.current || busy || reading || !consent || !initialUser) return;
+    const exportCrop = (quality: number) => new Promise<Blob | null>(resolve =>
+      canvas.current!.toBlob(resolve, "image/jpeg", quality));
     setBusy(true);
+    setProgress(0);
     setError("");
     try {
-      if (!pup.current) pup.current = (await api("pet.save", { name })).id;
-      const out = await api("photo.add", {
+      let crop = await exportCrop(0.96);
+      if (crop && crop.size > photoLimit) crop = await exportCrop(0.86);
+      if (!crop || crop.size > photoLimit) throw Error("Choose a smaller crop to stay within 12 MiB.");
+      const viewer = await api("me");
+      if (viewer.user?.id !== initialUser.id) {
+        allow(false);
+        if (!viewer.user) showLogin(true);
+        throw Error("Sign in to the same account to save this crop.");
+      }
+      if (!pup.current) pup.current = profile || (await api("pet.save", { name })).id;
+      const out = await uploadPhoto({
         petId: pup.current,
-        image: canvas.current.toDataURL("image/jpeg", 0.96),
+        image: crop,
         consent: true,
+        onProgress: (done, total) => setProgress(Math.round(100 * done / total)),
       });
       await onAdd(pup.current, out.id);
     } catch (e) {
@@ -429,11 +467,19 @@ function PhotoPicker({
     >
       <div className="pp-row">
         <h3>One pup in focus</h3>
-        <button className="pp-link" onClick={onCancel} disabled={busy}>
+        <button className="pp-link" onClick={() => { if (!src || confirm("Discard this unsaved crop?")) onCancel(); }} disabled={busy}>
           Close
         </button>
       </div>
-      {!petId && (
+      {!petId && profiles.length > 0 && (
+        <label className="pp-field">Save to
+          <select value={profile} disabled={busy || !!pup.current} onChange={e=>{ chooseProfile(e.target.value); allow(false); }}>
+            <option value="">New pup</option>
+            {profiles.map(p=><option key={p.id} value={p.id}>{p.name} · {p.id.slice(0,4)}</option>)}
+          </select>
+        </label>
+      )}
+      {!petId && !profile && (
         <label className="pp-field">
           Pup’s name
           <input
@@ -449,7 +495,7 @@ function PhotoPicker({
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => void read(e.target.files?.[0])}
+          onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ""; }}
           disabled={busy}
         />
       </label>
@@ -468,6 +514,7 @@ function PhotoPicker({
                 {k}
                 <input
                   type="range"
+                  disabled={busy}
                   value={v}
                   onChange={(e) => set(+e.target.value)}
                   min={min}
@@ -476,22 +523,36 @@ function PhotoPicker({
                 />
               </label>
             ))}
-            <button className="pp-link" onClick={reset}>
+            <button className="pp-link" onClick={reset} disabled={busy}>
               Reset crop
             </button>
           </div>
           {hint && <p>{hint}</p>}
+          {login ? <SignIn onCancel={()=>showLogin(false)} onSigned={async user=>{
+            try {
+              if (initialUser && user.id !== initialUser.id) { setError("This crop belongs to your previous account. Sign in there to continue."); return; }
+              const session = await onSignedIn();
+              if (session.user?.id !== user.id) throw Error("Your account changed. Sign in again.");
+              listProfiles(session.pets.filter((p:Data)=>!p.archived));
+              showLogin(false); allow(false); setError("");
+            } catch (e) {setError((e as Error).message);}
+          }}/> : !initialUser ? <>
+            <p className="pp-muted">Your photo stays on this device. Review it again after signing in.</p>
+            <button className="pp-btn primary" disabled={reading} onClick={()=>showLogin(true)}>Sign in to save</button>
+          </> : <>
+          <p className="pp-muted">Private library · {initialUser.email}</p>
           <label>
-            <input type="checkbox" checked={consent} onChange={(e) => allow(e.target.checked)} />I have
-            permission to save this crop privately for designs and boxes. It stays in My pups until removed.
+            <input type="checkbox" disabled={busy || reading} checked={consent} onChange={(e) => allow(e.target.checked)} />I have
+            permission to save this crop privately for designs and boxes. It stays in My pups until removed. Unfinished uploads expire after 24 hours.
           </label>
           <button
             className="pp-btn primary"
             onClick={send}
-            disabled={busy || !consent || (!name.trim() && !petId)}
+            disabled={busy || reading || !consent || (!name.trim() && !petId && !profile)}
           >
-            {busy ? "Saving…" : "Save this photo"}
+            {reading ? "Checking photo…" : busy ? (progress === 100 ? "Saving…" : `Uploading ${progress}%`) : error && consent ? "Retry saving" : "Save this photo"}
           </button>
+          </>}
         </>
       ) : (
         <p>Choose a still JPG, PNG or WebP up to 12 MiB. Crop to one dog before uploading.</p>
@@ -827,7 +888,7 @@ export default function CreativeStudio() {
   useEffect(() => {
     let current = true;
     void refresh()
-      .then(({ account, state }) => {
+      .then(async ({ account, state }) => {
         if (!current) return;
         const q = new URLSearchParams(location.search);
         const kind =
@@ -848,6 +909,21 @@ export default function CreativeStudio() {
         );
         if (requested) base.sourceId = requested.id;
         if (styles.some(([key]) => key === q.get("style"))) base.style = q.get("style")!;
+        if (q.get("ref") && account.user) {
+          const lab = await api("project.get", {id:q.get("ref")});
+          if (!current) return;
+          if (!requested || requested.id!==lab.asset_id || id!==lab.pet_id)
+            throw new Error("That project changed. Reopen it in Bandana Lab.");
+          base.labId = lab.id;
+          base.labRevision = lab.revision;
+          if (q.get("role")) {
+            const selected = lab.roles.find((r: Data) => r.id===lab.role_id && r.id===q.get("role") && r.reusable);
+            if (!selected || requested.kind!=="photo") throw new Error("This character changed. Check the latest version in Bandana Lab.");
+            base.roleId = selected.id;
+            base.traits = selected.features;
+            base.style = selected.style === "ink" ? "graphic" : "wash";
+          }
+        }
         if (["captain", "onyx", "peach", "dot", "otto"].includes(q.get("look") || ""))
           sampleDog(q.get("look")!);
         const existing = state.projects.find((p: Data) => p.id === q.get("project"));
@@ -900,7 +976,10 @@ export default function CreativeStudio() {
     }
   }
   const update = (d: Partial<Form>) => {
-    form({ ...f, ...d, ...(d.sourceId !== undefined && d.sourceId !== f.sourceId ? { marks: [] } : {}) });
+    const changedPhoto = d.sourceId !== undefined && d.sourceId !== f.sourceId;
+    const detached = f.roleId && (changedPhoto || d.roleId === "" || (d.style !== undefined && d.style !== f.style));
+    form({ ...f, ...d, ...(changedPhoto ? { marks: [], labId: "", labRevision: 0 } : {}),
+      ...(detached ? { roleId:"", traits:"" } : {}) });
     modified(true);
     notice("");
     intent.current = "";
@@ -912,12 +991,14 @@ export default function CreativeStudio() {
     const p = await api("creative.save", {
       ...f,
       ...(saved && !copy ? { id: saved.id, rev: saved.rev } : {}),
+      ...(copy ? {labId:"",labRevision:0} : {}),
     });
     if (p.conflict) {
       dispute(p.latest);
       return null;
     }
     record(p);
+    if (f.labId) form(current=>({...current,labId:"",labRevision:0}));
     modified(false);
     dispute(null);
     store((old: Data) => ({ ...old, projects: [p, ...old.projects.filter((v: Data) => v.id !== p.id)] }));
@@ -981,9 +1062,10 @@ export default function CreativeStudio() {
   const selected = data.jobs.find((j: Data) => j.id === focus);
   const hasFiles = !!photo && !!pet;
   const style = styles.find((s) => s[0] === f.style) || styles[0];
-  const account =
-    "/account/?returnTo=" +
-    encodeURIComponent("/create/?kind=" + f.kind + "&style=" + f.style + "&look=" + look);
+  function startPhoto() {
+    pick(true);
+    document.getElementById("pup-photo-start")?.scrollIntoView({block:"start"});
+  }
   function switchPet(id: string) {
     if (dirty && !confirm("Change projects and leave unsaved edits?")) return;
     reset();
@@ -1106,8 +1188,12 @@ export default function CreativeStudio() {
               </div>
             </div>
           )}
+          {f.roleId && <div className="pp-strip">
+            Character notes · {f.traits}{" "}
+            <button className="pp-link" onClick={()=>update({roleId:""})} disabled={busy}>Use just the photo</button>
+          </div>}
           <fieldset disabled={busy} className="cr-layout">
-            <aside className="cr-left pp-stack">
+            <aside className="cr-left pp-stack" id="pup-photo-start">
               <div className="pp-label">01 / Your star</div>
               {me.user ? (
                 <>
@@ -1138,27 +1224,10 @@ export default function CreativeStudio() {
                       </button>
                     ))}
                   </div>
-                  <button className="pp-btn small" onClick={() => pick(!upload)}>
+                  {!upload && <button className="pp-btn small" onClick={startPhoto}>
                     <Upload size={14} />
-                    {upload ? "Close upload" : "Add photo"}
-                  </button>
-                  {upload && (
-                    <PhotoPicker
-                      key={f.petId}
-                      petId={f.petId}
-                      onCancel={() => pick(false)}
-                      onAdd={async (p, id) => {
-                        const { account } = await refresh();
-                        if (f.petId === p) update({ sourceId: id, referenceId: "" });
-                        else {
-                          record(null);
-                          form({ ...nextForm(account, p, f.kind), sourceId: id, style: f.style });
-                          modified(true);
-                        }
-                        pick(false);
-                      }}
-                    />
-                  )}
+                    Add photo
+                  </button>}
                   {pet && (
                     <details className="cr-project">
                       <summary>Projects</summary>
@@ -1227,14 +1296,32 @@ export default function CreativeStudio() {
                 </>
               ) : (
                 <>
-                  <p className="pp-muted">Try a sample. Sign in to bring your pup into the picture.</p>
-                  <a className="pp-btn small" href={account}>
-                    <Plus size={15} />
-                    Use my pup
-                  </a>
+                  {!upload && <>
+                    <p className="pp-muted">Try a sample or crop a photo on this device. Sign in when you’re ready to save.</p>
+                    <button className="pp-btn small" onClick={startPhoto}><Plus size={15} /> Use my pup</button>
+                  </>}
                 </>
               )}
-              {!photo && (
+                  {upload && (
+                    <PhotoPicker
+                      key={f.petId}
+                      initialUser={me.user}
+                      onSignedIn={async () => { const {account} = await refresh(); return account; }}
+                      petId={f.petId}
+                      onCancel={() => pick(false)}
+                      onAdd={async (p, id) => {
+                        const { account } = await refresh();
+                        if (f.petId === p) update({ sourceId: id, referenceId: "" });
+                        else {
+                          record(null);
+                          form({ ...nextForm(account, p, f.kind), sourceId: id, style: f.style });
+                          modified(true);
+                        }
+                        pick(false);
+                      }}
+                    />
+                  )}
+              {!photo && !upload && (
                 <>
                   <div className="pp-label">Sample pups</div>
                   <div className="cr-photos">
@@ -1444,6 +1531,7 @@ export default function CreativeStudio() {
                           maxLength={200}
                           placeholder="Patch over the left eye"
                           value={f.traits}
+                          readOnly={!!f.roleId}
                           onChange={(e) => update({ traits: e.target.value })}
                         />
                       </label>
@@ -1482,9 +1570,9 @@ export default function CreativeStudio() {
                         .
                       </p>
                     ) : !me.user ? (
-                      <a href={account} className="pp-btn primary">
+                      <button onClick={startPhoto} className="pp-btn primary">
                         Start with my photo <ArrowRight size={17} />
-                      </a>
+                      </button>
                     ) : !hasFiles ? (
                       <button
                         className="pp-btn primary"

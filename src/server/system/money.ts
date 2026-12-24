@@ -1,7 +1,5 @@
-import { id, need, tx, notify, hash, root, type DB, type User } from "./db";
-import { timingSafeEqual } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { id, need, tx, notify, type DB, type User } from "./db";
+import { staffSession } from "./staff";
 
 import { auditBalances, dailyBalanceCheck, resolveLedger } from "./moneyAudit";
 import { grant, wallet, move, issue, lockWallet, freeze } from "./moneyLedger";
@@ -644,7 +642,7 @@ async function logAction(db: DB, u: User, action: string, d: any) {
     String(d.memo || d.fault || d.reason || "").slice(0, 300),
   ]);
 }
-export async function money(op: string, d: any, u: User): Promise<any> {
+export async function money(op: string, d: any, u: User, staffToken?: string): Promise<any> {
   local();
   if (op === "money.buy") {
     return tx(async (db) => ({
@@ -706,13 +704,8 @@ export async function money(op: string, d: any, u: User): Promise<any> {
   checkOwner(u);
   if (op === "money.admin") return tx((db) => admin(db, d));
   if (op === "money.adjust") {
-    const credential = (await readFile(join(root, "staff.key"), "utf8")).trim();
-    need(
-      credential &&
-        timingSafeEqual(Buffer.from(hash(String(d.credential || ""))), Buffer.from(hash(credential))),
-      "Verify the staff key before making adjustments.",
-      403,
-    );
+    const staff = await staffSession(staffToken, true);
+    need(staff?.user.id === u.id && staff.user.role === "owner", "Verify your staff account.", 403);
   }
   if (op === "money.statement") return statement(u, d.day, d.variant);
   if (op === "money.decide") {
