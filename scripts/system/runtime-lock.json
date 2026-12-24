@@ -1,0 +1,51 @@
+{
+  "node": "23.11.0",
+  "lock": "e8b049d7f16a119efb5934fa65124eec643e6fdc132d47ef0019d9d6883a9c13",
+  "packages": {
+    "next": "15.5.31",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.176.0",
+    "sharp": "0.35.6"
+  },
+  "fonts": {
+    "anton.woff2": "d0fa07ff63dd60cbc0e2f58e29c802dca2a5ae0276c999f59c6111ab7bbaec3b",
+    "caveat.woff2": "15f9638095ad5ec9816f93d66805ca1a87e71dc5a76b596bfce1c78d4704c405",
+    "dmmono-medium.woff2": "0e263db52797086e763679c54f84ded8cc1249879bc27dca2bd5dd446f6d9f36",
+    "dmmono.woff2": "fd7521f3531a5ccfc655b25c4f22e9871df3ec141ad79bb27fde20d0df347b6d",
+    "plusjakartasans.woff2": "cd8db90cd950e26bc8761f65d323588bd5cd112d326d6d322bc7c8ea86771215",
+    "spacegrotesk.woff2": "a0d054c4af557de20afd6ca59f47ab353bcaec49c63ff04b6c9d39d0f8910557"
+  },
+  "raster": "891aaea7248234961d6d6617fce19e61cd8ffd1a529c60db9ba4aa75214094ce",
+  "render": {
+    "aom": "3.15.3",
+    "archive": "3.8.11",
+    "cairo": "1.18.6",
+    "cgif": "0.5.4",
+    "exif": "0.6.26",
+    "expat": "2.11.0",
+    "ffi": "3.8.2",
+    "fontconfig": "2.18.4",
+    "freetype": "2.15.0",
+    "fribidi": "1.0.18",
+    "glib": "2.91.0",
+    "harfbuzz": "15.2.0",
+    "heif": "1.23.7",
+    "highway": "1.4.0",
+    "imagequant": "2.4.1",
+    "lcms": "2.20",
+    "mozjpeg": "0826579",
+    "pango": "1.58.2",
+    "pixman": "0.46.4",
+    "png": "1.6.59",
+    "proxy-libintl": "0.5",
+    "rsvg": "2.63.4",
+    "tiff": "4.7.2",
+    "uhdr": "2.0.2",
+    "vips": "8.18.8",
+    "webp": "1.6.0",
+    "xml2": "2.15.4",
+    "zlib-ng": "2.3.3",
+    "sharp": "0.35.6"
+  }
+}

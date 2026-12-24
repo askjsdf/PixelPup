@@ -4,30 +4,12 @@ import { spawnSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 
 if (!fs.existsSync("scripts/system/core.sql")) throw new Error("Run inside web/");
-if (process.env.PP_MODE && process.env.PP_MODE !== "local")
-  throw new Error("Local launcher cannot run on a live deployment");
+import { isolateLocal } from "./environment.mjs";
 const env = process.env;
-env.PP_MODE = "local";
+isolateLocal(env);
 const cmd = process.argv[2] || "start";
 const rehearsal = cmd === "rehearse" || cmd === "smoke";
 const testing = rehearsal || ["test", "exec"].includes(cmd);
-// Keep system rehearsals independent from the legacy .env.local on this machine.
-env.CAPTAIN_AI = "0";
-env.DEEPSEEK_API_KEY = "";
-for (const k of [
-  "PIXELPUP_IMAGE_ENABLED",
-  "PIXELPUP_IMAGE_KEY",
-  "PIXELPUP_IMAGE_MODEL",
-  "PIXELPUP_IMAGE_ACCOUNTS",
-  "PP_S3_BUCKET",
-  "PP_S3_ENDPOINT",
-  "PP_S3_KEY",
-  "PP_S3_SECRET",
-  "PP_S3_REGION",
-]) {
-  if (testing || env.PP_EXTERNAL_SERVICES !== "explicit") env[k] = "";
-  else env[k] ??= "";
-}
 if (process.env.PIXELPUP_COMPANION === "1" || process.env.PIXELPUP_EXPORT === "1")
   throw Error("Select only one build mode");
 if (!testing) {
