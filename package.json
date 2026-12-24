@@ -25,7 +25,9 @@
     "system:resilience": "node scripts/system/local.mjs resilience",
     "system:check": "node scripts/system/quality.mjs",
     "system:verify": "node scripts/system/quality.mjs --full",
-    "system:hooks": "git config --local core.hooksPath .githooks"
+    "system:hooks": "git config --local core.hooksPath .githooks",
+    "system:preview": "node scripts/system/preview.mjs",
+    "system:preview:stop": "node scripts/system/preview.mjs stop"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
