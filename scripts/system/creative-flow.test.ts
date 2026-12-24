@@ -11,7 +11,7 @@ import { unzipSync } from "fflate";
 import sharp from "sharp";
 import system from "../../src/pages/api/system";
 import asset from "../../src/pages/api/asset";
-import { id, root, tx, hash } from "../../src/server/system/db";
+import { id, root, tx, hash, putFile, storageTick } from "../../src/server/system/db";
 import { creativeTick } from "../../src/server/system/creative";
 import { sandboxCall } from "../../src/server/system/moneyProvider";
 
@@ -96,12 +96,13 @@ test("M3 HTTP · account → photo → preview → sandbox receipt → exact dow
     const a = session(),
       b = session(),
       guest = session();
+    const storeDrill = process.env.PP_OBJECT_DRILL === "1";
     const offers = await guest.post("public.skills");
     assert.deepEqual(offers, [
       { kind: "portrait", price: 4, version: 1, paused: false },
       { kind: "stickers", price: 6, version: 1, paused: false },
     ]);
-    await a.signIn("mimi@example.test");
+    const mimi = await a.signIn("mimi@example.test");
     await b.signIn("delta@example.test");
     const { id: petId } = await a.post("pet.save", {
       name: "Mimi",
@@ -111,6 +112,32 @@ test("M3 HTTP · account → photo → preview → sandbox receipt → exact dow
       "data:image/webp;base64," +
       readFileSync("public/gallery-art/captain-club-photo.webp").toString("base64");
     const photo = await a.post("photo.add", { petId, image, consent: true });
+    if (storeDrill) await t.test("A1.3 · private bucket and transaction rollback over real HTTP", async () => {
+      const {S3Client,HeadObjectCommand}=await import("@aws-sdk/client-s3");
+      const {PP_S3_ENDPOINT:endpoint,PP_S3_BUCKET:Bucket,PP_S3_REGION:region}=process.env;
+      assert.match(endpoint!,/^https:\/\/127\.0\.0\.1:\d+$/);
+      const client=new S3Client({endpoint,region,forcePathStyle:true,maxAttempts:1,credentials:{
+        accessKeyId:process.env.PP_S3_KEY!,secretAccessKey:process.env.PP_S3_SECRET!
+      }});
+      const head=(Key:string)=>client.send(new HeadObjectCommand({Bucket,Key}));
+      try {
+        assert.ok((await head(photo.previewId)).ContentLength);
+        const anon=await fetch(endpoint+"/"+Bucket+"/"+photo.previewId,{redirect:"error"});
+        assert.ok([401,403].includes(anon.status));
+        await anon.body?.cancel();
+        await guest.get(photo.previewId,401,false);
+        let key="";
+        await assert.rejects(tx(async db=>{
+          key=await putFile(db,mimi.user.id,Buffer.from("rollback fixture"),"text/plain","rollback.txt");
+          assert.ok((await head(key)).ContentLength);
+          throw Error("synthetic refusal");
+        }),/synthetic refusal/);
+        assert.equal(await storageTick(),0);
+        await assert.rejects(head(key),e=>(e as any)?.$metadata?.httpStatusCode===404);
+        assert.equal((await tx(db=>db.query("select id from files where id=$1",[key]))).rowCount,0);
+        assert.ok((await head(photo.previewId)).ContentLength);
+      } finally {client.destroy();}
+    });
     await t.test(
       "E01 · first sticker purchase, leave checkout, sign back in, confirm once and download twice",
       async () => {
@@ -153,6 +180,9 @@ test("M3 HTTP · account → photo → preview → sandbox receipt → exact dow
         assert.deepEqual(before.projects[0].data.lines, draft.lines);
         const request = await b.post("creative.start", task);
         assert.equal((await b.post("creative.start", task)).id, request.id);
+        const held=(await b.post("creative.list")).balance;
+        assert.equal(held.available,6);
+        assert.equal(held.reserved,6);
         await creativeTick();
         const ready = (await b.post("creative.list")).jobs[0];
         assert.equal(ready.status, "done");
@@ -161,6 +191,18 @@ test("M3 HTTP · account → photo → preview → sandbox receipt → exact dow
         assert.ok((await b.get(ready.files.archive)).equals(bytes));
         await a.get(ready.files.archive, 404);
         assert.equal((await b.post("creative.list")).balance.available, 6);
+        if (storeDrill) {
+          await b.post("auth.logout");
+          await b.get(ready.files.archive,401);
+          await tx(db=>db.query("update pp_limits set expires=now()-interval '1 second' where key=$1",
+            ["mail:"+hash("delta@example.test")]));
+          await b.signIn("delta@example.test");
+          const restored=await b.post("creative.list");
+          assert.equal(restored.balance.reserved,0);
+          assert.equal(restored.balance.available,6);
+          assert.equal(restored.jobs[0].id,ready.id);
+          assert.ok((await b.get(restored.jobs[0].files.archive)).equals(bytes));
+        }
       },
     );
     const marks = [{ x: 185, y: 362, type: "eye patch", asset: photo.id }];

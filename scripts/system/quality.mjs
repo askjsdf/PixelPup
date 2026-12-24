@@ -55,6 +55,8 @@ try {
     npm("system:test");
     node("commerce","scripts/system/commerce-lab/run.mjs");
     node("migration","scripts/system/migration-check.mjs","--embedded");
+    node("private-store","--test","scripts/system/storage-lab/check.test.mjs");
+    node("object-delivery","scripts/system/migration-check.mjs","--embedded","http-fixture");
     npm("system:smoke");
     npm("system:resilience");
     npm("system:recovery");

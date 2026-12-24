@@ -1,7 +1,7 @@
 // Run from web: node scripts/system/migration-check.mjs [--native | --embedded]
 // Intentionally no DSN argument. Never migrate an externally supplied database.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,10 @@ const web = fileURLToPath(new URL("../../", import.meta.url));
 const baseline = "cd8873abc1573b1109087330e1b74712bee40d81";
 const files = ["core", "money", "creative", "commerce"].map((name) => "scripts/system/" + name + ".sql");
 const mode = process.argv[2] ?? "--auto";
-assert.ok(process.argv.length <= 3 && ["--native", "--embedded", "--auto"].includes(mode), "Use --native or --embedded");
+const storageMode = process.argv[3];
+const storageBinary = process.env.PP_LAB_RUSTFS;
+assert.ok(!storageMode || ["http-fixture", "rustfs"].includes(storageMode), "Unknown storage test");
+assert.ok(process.argv.length <= 4 && ["--native", "--embedded", "--auto"].includes(mode), "Use --native or --embedded");
 process.chdir(web);
 process.umask(0o077);
 const root = mkdtempSync("/tmp/pp-migration-");
@@ -130,6 +133,48 @@ async function drill(client, legacy) {
   }
 }
 
+// The object exercise starts with a second empty disposable installation.
+// Never expose the legacy test DB or its local-disk files through an object endpoint.
+async function withStore(client, storageMode) {
+  await migrate(client, web, "public");
+  const { openStorage } = await import("./storage-lab/index.mjs");
+  const { snapshot: saveObjects, restore } = await import("./storage-lab/snapshot.mjs");
+  const startStore = () => openStorage({mode:storageMode, binary:storageBinary});
+  const store = await startStore();
+  const folder = join(root,"snapshot");
+  let backup;
+  try {
+    assert.equal(store.mode,storageMode,"Requested server unavailable. No silent fallback.");
+    assert.match(store.endpoint,/^https:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/);
+    console.log("Storage service",store.mode);
+    const child = spawn(process.execPath, ["--import","tsx","--test","scripts/system/creative-flow.test.ts"], {
+      cwd:web, stdio:"inherit", env:{...env, NODE_ENV:"test", PP_MODE:"local",PP_TEST:"1",PP_OBJECT_DRILL:"1",NODE_EXTRA_CA_CERTS:store.caFile,
+        PP_DATA_DIR:root,PP_DATABASE_URL:process.env.PP_DATABASE_URL,
+        PP_S3_BUCKET:store.Bucket, PP_S3_ENDPOINT:store.endpoint, PP_S3_REGION:store.region,
+        PP_S3_KEY:store.credentials.accessKeyId, PP_S3_SECRET:store.credentials.secretAccessKey}
+    });
+    const code=await new Promise((resolve,reject)=>child.once("error",reject).once("close",resolve));
+    assert.equal(code,0,"Creative storage flow failed");
+    assert.ok(!existsSync(join(root,"objects")), "Unexpected fallback to local object files");
+    console.log("PASS isolated photo, recharge, reserve, delivery, anonymous refusal, rollback and re-login");
+    backup = await saveObjects(store,folder);
+    const {objects} = JSON.parse(readFileSync(join(folder,"manifest.json"),"utf8"));
+    const records = (await client.query("select id, size, digest from files where not deleted")).rows;
+    assert.equal(records.length,objects.length,"Objects differ from database inventory");
+    const inventory = new Map(objects.map(o=>[o.key,o]));
+    for(const row of records) {
+      const file = inventory.get(row.id);
+      assert(file && file.digest===row.digest && file.size===Number(row.size),"Blob inventory mismatch");
+    }
+  } finally {await store.close();}
+  const recovered = await startStore();
+  try {
+    assert.equal(recovered.mode,storageMode);
+    assert.equal(await restore(recovered,folder,backup.digest),backup.count);
+    console.log("PASS",backup.count,"files matched DB, source stopped, restored to independent empty bucket");
+  } finally {await recovered.close();}
+}
+
 let closeEmbedded;
 try {
   const legacy = previousRelease();
@@ -162,7 +207,8 @@ try {
       assert.equal(realpathSync(config), realpathSync(data));
       assert.equal((await client.query("show listen_addresses")).rows[0].listen_addresses, "");
     }
-    await drill(client, legacy);
+    if(storageMode) await withStore(client, storageMode);
+    else await drill(client, legacy);
   } finally {
     await client.end();
   }
