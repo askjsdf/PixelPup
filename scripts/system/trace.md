@@ -6,7 +6,7 @@
 
 ## S1 本机复核 · 2026-12-24
 
-沿用上方 71 项业务口径。以下只增加工程证据，原表中的真实渠道、授权及样品要求继续有效。初版记录里的 6 个测试文件和 14 页是旧基线。S1 复测共 10 个系统测试文件、146 个通过项（含父项），另有 17 项 Captain 测试，系统冒烟覆盖 15 页。画布和存储的单项测试已计入系统测试，不能再次累加。
+沿用上方 71 项业务口径。以下只增加工程证据，原表中的真实渠道、授权及样品要求继续有效。初版记录里的 6 个测试文件和 14 页是旧基线。[本次代码版本 e5db486](https://github.com/askjsdf/PixelPup/commit/e5db48611745b606205e2fcb1474fa4d5bf04f94) 的 19 步本机全量检查包括冷启动、私有存储和创作交付。S1 复测共 10 个系统测试文件、146 个通过项（含父项），另有 17 项 Captain 测试，系统冒烟覆盖 15 页。画布和存储的单项测试已计入系统测试，不能再次累加。
 
 | 关联范围 | 本机结果与复跑入口 | 边界 |
 |---|---|---|
@@ -21,9 +21,9 @@
 
 - 在 `web` 下执行 `npm run system:preview` 或双击“启动PixelPup领巾实验.command”。浏览器打开 [领巾实验](http://127.0.0.1:3022/lab/)。按 Control+C 或执行 `npm run system:preview:stop`。首次使用某个提交时构建独立副本，后续复用。每个提交的演练数据单独保存在被忽略的 `.local-preview` 内。不要放真实顾客资料。
 - 3020 的原系统沿用原运行目录，用 `npm run system:build` 再 `npm run system:start`。仅在原服务已停时重建。新版支持在相同工作目录执行 `npm run system:stop`，旧版仍由原启动窗口正常停止。
-- 本机仅监听回环地址，采用测试身份、模拟支付、本机信箱、模拟创作、私有文件与 PGlite。预发配置仅做离线检查，要求独立 PostgreSQL 与沙箱桶，拒绝提供公网业务。正式配置拒绝运行。未推送远端，未启用付费和工厂通道。
+- 本机仅监听回环地址，采用测试身份、模拟支付、本机信箱、模拟创作、私有文件与 PGlite。预发配置仅做离线检查，要求独立 PostgreSQL 与沙箱桶，拒绝提供公网业务。正式配置拒绝运行。[web 工程已同步到 GitHub](https://github.com/askjsdf/PixelPup)。商业文档、运行凭据和本机演练数据留在仓库外。未部署公网业务，未启用付费和工厂通道。
 - 新克隆安装依赖后运行 `npm run system:hooks`。提交检查取 Git 暂存内容，在临时副本执行 `npm run system:check`。合并前运行 `npm run system:verify`，自动生成合并提交时也会执行全套。结果写入忽略的 `.local-checks`，保留来源提交、待测目录树、依赖锁摘要、构建号和成功项。离线检查不能替代联网漏洞库扫描。
-- 复核迁移用 `node scripts/system/migration-check.mjs --embedded`，允许本机共享内存时另跑 `--native`。两者都使用一次性样本。旧版演练回退可从仓库根目录执行 `git clone --no-local --branch pixelpup-s1-baseline . .local-baseline`，仅向不存在的新目录克隆，核对依赖后在副本中构建。不要把旧版本直接接入现用数据库。业务数据恢复按[原有清单](recovery.md)另行演练。
+- 复核迁移用 `node scripts/system/migration-check.mjs --embedded`，允许本机共享内存时另跑 `--native`。Apple Silicon Mac 可双击[验证PixelPup原生存储.command](../../验证PixelPup原生存储.command)，用一次性样本验证 PostgreSQL 和私有桶。脚本先验原生库，随后下载并校验 RustFS。成功回执在 `.local-checks/native-*.json`，缺回执时 A1.3 保持待验。旧版演练回退可从仓库根目录执行 `git clone --no-local --branch pixelpup-s1-baseline . .local-baseline`，仅向不存在的新目录克隆，核对依赖后在副本中构建。不要把旧版本直接接入现用数据库。业务数据恢复按[原有清单](recovery.md)另行演练。
 
 ## 原始基线如何复核
 
