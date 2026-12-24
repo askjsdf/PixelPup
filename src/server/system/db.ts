@@ -1,8 +1,9 @@
+import { prepare, retryObjects, removePrivate } from "./objects";
 import { Pool, type PoolClient } from "pg";
 import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
-import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 
 export type DB = PoolClient;
 export type User = {
@@ -35,7 +36,7 @@ export const pool = (systemGlobal.pixelPool ??= new Pool({
 if (!pool.listenerCount("error")) pool.on("error", () => console.error("PixelPup DB connection interrupted"));
 // Object storage is not part of PostgreSQL's transaction. Only unlink files that
 // this transaction created exclusively. Never guess the outcome of a lost COMMIT.
-type Staged = { writes: Promise<void>[]; files: Set<string>; closed: boolean };
+type Staged = { undo: (() => Promise<void>)[]; writes: Promise<void>[]; files: Set<string>; closed: boolean };
 const staged = new WeakMap<DB, Staged>();
 export async function tx<T>(work: (db: DB) => Promise<T>): Promise<T> {
   need(
@@ -46,12 +47,13 @@ export async function tx<T>(work: (db: DB) => Promise<T>): Promise<T> {
   const db = await pool.connect();
   let discard = false,
     commitSent = false;
-  const local: Staged = { writes: [], files: new Set(), closed: false };
+  const local: Staged = { undo: [], writes: [], files: new Set(), closed: false };
   staged.set(db, local);
   try {
     await db.query("BEGIN");
     const result = await work(db);
     local.closed = true;
+    await Promise.all(local.writes);
     commitSent = true;
     const committed = await db.query("COMMIT");
     if (committed.command === "ROLLBACK") {
@@ -68,12 +70,15 @@ export async function tx<T>(work: (db: DB) => Promise<T>): Promise<T> {
     }
     if (!commitSent) {
       await Promise.allSettled(local.writes);
+      for (const rollback of local.undo) {
+        try { await rollback(); } catch { console.error("PP_TASK_ERROR storage"); }
+      }
       for (const file of local.files) {
         try {
           await fs.unlink(file);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== "ENOENT")
-            console.error("Local rollback cleanup requires review", path.basename(file));
+            console.error("PP_TASK_ERROR storage");
         }
       }
     }
@@ -128,6 +133,7 @@ function bucket() {
     endpoint: env.PP_S3_ENDPOINT,
     region: env.PP_S3_REGION || "us-east-1",
     forcePathStyle: true,
+    maxAttempts: 1,
     credentials: { accessKeyId: env.PP_S3_KEY, secretAccessKey: env.PP_S3_SECRET },
   }));
   return { client, Bucket: env.PP_S3_BUCKET };
@@ -137,20 +143,16 @@ export async function putFile(db: DB, userId: string, bytes: Buffer, mime: strin
     digest = hash(bytes),
     store = bucket();
   need(bytes.length && bytes.length <= 180 * 1024 * 1024, "Unsupported file size.");
+  const local = staged.get(db);
+  need(local && !local.closed, "File storage requires an active transaction.", 409);
   if (store) {
-    await store.client.send(
-      new PutObjectCommand({
-        Bucket: store.Bucket,
-        Key: key,
-        Body: bytes,
-        ContentType: mime,
-        IfNoneMatch: "*",
-      }),
-    );
+    const { upload, rollback } = prepare(store,root,key,bytes,mime);
+    local.undo.push(rollback);
+    local.writes.push(upload);
+    await upload;
+    need(!local.closed, "File transaction ended early.", 409);
   } else {
     const folder = path.join(root, "objects", key.slice(0, 2));
-    const local = staged.get(db);
-    need(local && !local.closed, "File storage requires an active transaction.", 409);
     const target = path.join(folder, key);
     const write = (async () => {
       await fs.mkdir(folder, { recursive: true, mode: 0o700 });
@@ -195,3 +197,6 @@ export async function readFile(db: DB, userId: string, fileId: string): Promise<
   need(hash(bytes) === file.digest, "The file needs review.", 409);
   return bytes;
 }
+
+export const erasePrivate = (key:string) => removePrivate(bucket(),root,key);
+export const storageTick = () => retryObjects(bucket(),root);

@@ -1,6 +1,4 @@
-import path from "node:path";
-import { unlink } from "node:fs/promises";
-import { tx, type DB, type User, need, root, audit, notify, id } from "./db";
+import { tx, type DB, type User, need, erasePrivate, audit, notify, id } from "./db";
 
 export async function impact(db: DB, user: User, key: string) {
   const ref = [user.id, key];
@@ -58,10 +56,9 @@ export async function requestRemoval(db: DB, user: User, key: string) {
   await audit(db, user.id, "photo.removed", key, { ticket, orders: linked.orders.length });
   return { removed: true, ticket };
 }
-// Remove only a local photo explicitly removed by its owner. Retention copies have different IDs.
+// Remove only a private photo explicitly removed by its owner. Retention copies have different IDs.
 // Set an idempotent tombstone on the same transaction as case closure. Retry after a crash is safe.
 export async function purgeTick() {
-  if (process.env.PP_S3_BUCKET) return 0;
   return tx(async (db) => {
     const tasks = (
       await db.query(
@@ -91,15 +88,13 @@ export async function purgeTick() {
         continue;
       }
       try {
-        await unlink(path.join(root, "objects", file.slice(0, 2), file));
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-          await db.query(
-            "update pp_queue set available=now()+interval '10 minutes',attempts=attempts+1,failed='retry local removal' where id=$1",
-            [t.id],
-          );
-          continue;
-        }
+        await erasePrivate(file);
+      } catch {
+        await db.query(
+          "update pp_queue set available=now()+interval '10 minutes',attempts=attempts+1,failed='retry private removal' where id=$1",
+          [t.id],
+        );
+        continue;
       }
       await db.query("update files set deleted=true where id=$1", [file]);
       const msg =

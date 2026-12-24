@@ -4,7 +4,7 @@ import { creativeTick } from "../../src/server/system/creative";
 import { moneyTick } from "../../src/server/system/money";
 import { commerceTick } from "../../src/server/system/commerce";
 import { mailTick } from "../../src/server/system/queue";
-import { pool, need } from "../../src/server/system/db";
+import { pool, need, storageTick } from "../../src/server/system/db";
 need(process.env.PP_MODE === "local" && process.env.PP_DATABASE_URL, "Isolated environment required");
 let online = true;
 async function repeat(name: string, task: () => Promise<unknown>, delay: number) {
@@ -24,6 +24,7 @@ for (const sig of ["SIGTERM", "SIGINT"])
   });
 void Promise.all([
   repeat("mail", async () => { await mailTick(); await beat(); }, 2300),
+  repeat("storage", storageTick, 30000),
   repeat("privacy", purgeTick, 12000),
   repeat("payment", moneyTick, 3400),
   repeat("creation", creativeTick, 1350),
