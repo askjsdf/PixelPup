@@ -34,6 +34,8 @@ if(process.argv.includes("--record")) {
   const baseline = read(target);
   for (const k of Object.keys(snapshot))
     assert(isDeepStrictEqual(snapshot[k],baseline[k]), "Review runtime drift: " + k);
-  assert.equal(process.versions.node, snapshot.node, "Node differs from rehearsal baseline");
+  // Explicit compatibility job only. Regular builds keep the recorded runtime.
+  const version = process.argv.includes("--candidate-24") ? "24.24.0" : snapshot.node;
+  assert.equal(process.versions.node, version, "Node differs from the selected runtime");
 }
 console.log("Runtime verified", process.version, installed, "packages,", Object.keys(snapshot.fonts).length, "fonts + Sharp raster");

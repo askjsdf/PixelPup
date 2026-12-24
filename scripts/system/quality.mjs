@@ -41,7 +41,7 @@ try {
   report.lock=digest(path.join(web,"package-lock.json"));
   report.passed.push("guard");
   fs.cpSync("node_modules",path.join(web,"node_modules"),{recursive:true,verbatimSymlinks:true,mode:fs.constants.COPYFILE_FICLONE});
-  node("runtime","scripts/system/runtime.mjs");
+  node("runtime","scripts/system/runtime.mjs",...(process.argv.includes("--candidate-24") ? ["--candidate-24"] : []));
   node("environment","--test","scripts/system/environment.test.mjs");
   npm("test:captain");
   node("studio","--import","tsx","--test",...files.filter(f=>/^scripts\/system\/lab.*\.test\.ts$/.test(f)));
@@ -51,6 +51,7 @@ try {
   npm("system:build");
   report.build=fs.readFileSync(path.join(web,".next-system/BUILD_ID"),"utf8").trim();
   if(full) {
+    node("cold-start","scripts/system/cold-start.mjs");
     npm("system:test");
     node("commerce","scripts/system/commerce-lab/run.mjs");
     node("migration","scripts/system/migration-check.mjs","--embedded");

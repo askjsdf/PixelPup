@@ -2,8 +2,11 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { id, root, tx, RequestError } from "./db";
 
-const file = path.join(root, "worker.heartbeat");
+// The bundled database module may still be initializing when Next first loads
+// an API route. Resolve its data directory only when a request actually runs.
+const heartbeatPath = () => path.join(root, "worker.heartbeat");
 export async function beat() {
+  const file = heartbeatPath();
   const temp = file + "." + process.pid;
   await fs.writeFile(temp, JSON.stringify({ instance: process.env.PP_INSTANCE, pid: process.pid, time: Date.now() }), {mode:0o600});
   await fs.rename(temp, file);
@@ -13,7 +16,7 @@ export async function health() {
   const folder = path.join(root, "objects");
   const probe = path.join(folder, "." + id());
   try {
-    const worker = JSON.parse(await fs.readFile(file, "utf8"));
+    const worker = JSON.parse(await fs.readFile(heartbeatPath(), "utf8"));
     if (!process.env.PP_INSTANCE || worker.instance !== process.env.PP_INSTANCE ||
         !(Date.now() - worker.time >= 0 && Date.now() - worker.time < 12000)) throw Error();
     process.kill(worker.pid, 0);
