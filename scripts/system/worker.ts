@@ -1,3 +1,4 @@
+import { beat } from "../../src/server/system/health";
 import { purgeTick } from "../../src/server/system/privacy";
 import { creativeTick } from "../../src/server/system/creative";
 import { moneyTick } from "../../src/server/system/money";
@@ -11,9 +12,10 @@ async function repeat(name: string, task: () => Promise<unknown>, delay: number)
     try {
       await task();
     } catch (error) {
-      console.error(name, (error as Error).name, (error as Error).message.slice(0, 140));
+      console.error("PP_TASK_ERROR", name);
     }
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    for(let left=delay; online && left>0; left-=250)
+      await new Promise((resolve) => setTimeout(resolve, Math.min(left,250)));
   }
 }
 for (const sig of ["SIGTERM", "SIGINT"])
@@ -21,7 +23,7 @@ for (const sig of ["SIGTERM", "SIGINT"])
     online = false;
   });
 void Promise.all([
-  repeat("mail", mailTick, 2300),
+  repeat("mail", async () => { await mailTick(); await beat(); }, 2300),
   repeat("privacy", purgeTick, 12000),
   repeat("payment", moneyTick, 3400),
   repeat("creation", creativeTick, 1350),

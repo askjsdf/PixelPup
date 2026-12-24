@@ -1,3 +1,4 @@
+import { health } from "../../server/system/health";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { need, tx, RequestError, hash, audit, id } from "../../server/system/db";
 import {
@@ -37,8 +38,8 @@ async function dispatch(req: NextApiRequest, res: NextApiResponse) {
       cookieName + "=" + s + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + seconds,
     );
   if (op === "public.health") {
-    await tx((db) => db.query("select 1 from users limit 1"));
-    return { mode: "local", check: process.env.PP_TEST === "1" ? process.env.PP_CHECK_ID : undefined };
+    const checks = await health();
+    return { mode: "local", checks, check: process.env.PP_TEST === "1" ? process.env.PP_CHECK_ID : undefined };
   }
   if (op === "public.visit") {
     const area = text(d.area, 12);

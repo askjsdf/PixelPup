@@ -4,7 +4,57 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { unzipSync } from "fflate";
-const base = "http://127.0.0.1:3021";
+const base = "http://127.0.0.1:" + process.env.PP_PORT;
+const fault = !!process.send;
+async function restart(role) {
+  const log = process.env.PP_DATA_DIR + "/alerts.ndjson";
+  const hasAlert = () => fs.existsSync(log) && fs.readFileSync(log, "utf8").trim().split("\n")
+    .map(line => JSON.parse(line)).some(a=>a.role === role && a.event === "unexpected-exit");
+  assert(!hasAlert());
+  process.send(role);
+  let sawFailure = false;
+  for (let n = 0; n < 130; n++) {
+    await wait(100);
+    try {
+      const ping = await fetch(base + "/api/system/", {
+        method:"POST",headers:{Origin:base,"Content-Type":"application/json"},
+        body:'{"op":"public.health"}',signal:AbortSignal.timeout(1600)
+      });
+      if (ping.status === 503) sawFailure = true;
+      const status = (await ping.json()).result;
+      if (sawFailure && hasAlert() && status?.check === process.env.PP_CHECK_ID) {
+        assert.deepEqual(status.checks, {database:true,storage:true,worker:true});
+        console.log("✓ A1.2",role,"failure detected, alert and restart verified");
+        return;
+      }
+    } catch { sawFailure = true; }
+  }
+  assert.fail("Recovery deadline exceeded for " + role);
+}
+async function takeover(user) {
+  const { Client } = await import("pg");
+  const db = new Client({connectionString:process.env.PP_DATABASE_URL});
+  await db.connect();
+  const key = randomUUID();
+  try {
+    await db.query("insert into pp_queue(id,kind,body,attempts,lease,available) values ($1,'mail',$2,1,$3,now()+interval '20 seconds')",
+      [key,JSON.stringify({userId:user,message:"synthetic takeover"}),randomUUID()]);
+    await restart("worker");
+    await db.query("update pp_queue set available=now()-interval '1 second' where id=$1",[key]);
+    async function delivered(tries) {
+      for(let n=0; n<55; n++){
+        await wait(150);
+        const row = (await db.query("select attempts,done,(select count(*) from pp_mail where id=$1) n from pp_queue where id=$1",[key])).rows[0];
+        if (row.done && row.attempts===tries && Number(row.n)===1) return;
+      }
+      assert.fail("Expired lease was not reclaimed exactly once");
+    }
+    await delivered(2);
+    await db.query("update pp_queue set done=null,available=now() where id=$1",[key]);
+    await delivered(3);
+    console.log("✓ A1.2 expired lease taken over, replay produces only one local notification");
+  } finally { await db.end(); }
+}
 assert.ok(process.env.PP_TEST === "1" && process.env.PP_CHECK_ID, "Run npm run system:smoke");
 let up;
 for (let i = 0; i < 80; i++) {
@@ -25,6 +75,7 @@ assert.equal((await marker.json()).enabled, false);
 for (const p of [
   "/",
   "/account/",
+  "/lab/",
   "/skills/",
   "/skills/portrait/",
   "/skills/stickers/",
@@ -42,7 +93,7 @@ for (const p of [
   assert.equal(res.status, 200);
   assert.match(await res.text(), /PixelPup/);
 }
-console.log("✓ Next SSR · 14 pages, AI chat disabled");
+console.log("✓ Next SSR · 15 pages, AI chat disabled");
 let cookie = "";
 async function post(op, data = {}, status = 200) {
   const r = await fetch(base + "/api/system/", {
@@ -114,6 +165,10 @@ const body = {
   faces: {},
 };
 const draft = await post("commerce.save", { body });
+if(fault) {
+  await restart("web");
+  assert.equal((await post("commerce.open", draft)).body.note, body.note);
+}
 const proof = await post("commerce.proof", draft);
 assert.deepEqual(
   proof.rows.filter((x) => x.error).map((x) => x.error),
@@ -135,6 +190,12 @@ assert.equal((await sign()).id, order.id);
 console.log("✓ Worker, trial artwork, " + proof.rows.length + " print proofs, quote, signed order, replay");
 const paid = await post("money.pay", { id: order.payment, outcome: "success" });
 assert.equal(paid.status, "paid");
+if(fault) {
+  await takeover((await post("me")).user.id);
+  assert.equal((await post("commerce.order", {id:order.id})).id, order.id);
+  assert.equal((await sign()).id, order.id);
+  assert.equal((await post("money.pay",{id:order.payment,outcome:"success"})).status,"paid");
+}
 const wallet = await post("money.history");
 assert.equal(wallet.available, 6);
 await post("creative.unlock", { id: job.id, price: 4, confirmed: true });
@@ -198,8 +259,15 @@ const pendingQuote = await post("commerce.quote", {
 });
 await post("commerce.sign", { quote: pendingQuote.id, agree: true }, 409);
 assert.equal((await post("money.history")).payments.length, 0);
-const receipt = await post("money.buy", { key: randomUUID() });
+const purchaseKey = randomUUID();
+const receipt = await post("money.buy", { key: purchaseKey });
 assert.equal((await post("money.pay", { id: receipt.id, outcome: "success" })).status, "paid");
+if(fault) {
+  assert.equal((await post("money.buy",{key:purchaseKey})).id,receipt.id);
+  assert.equal((await post("money.pay",{id:receipt.id,outcome:"success"})).status,"paid");
+  assert.equal((await post("money.history")).payments.length,1);
+  console.log("✓ A1.2 restored draft, order, single box gift and single top-up");
+}
 assert.equal((await post("money.history")).available, 12);
 const stickers = {
   kind: "stickers",

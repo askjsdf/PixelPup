@@ -1,3 +1,4 @@
+import { start, stop } from "./supervisor.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync, spawn } from "node:child_process";
@@ -8,7 +9,7 @@ import { isolateLocal } from "./environment.mjs";
 const env = process.env;
 isolateLocal(env);
 const cmd = process.argv[2] || "start";
-const rehearsal = cmd === "rehearse" || cmd === "smoke";
+const rehearsal = cmd === "rehearse" || cmd === "smoke" || cmd === "resilience";
 const testing = rehearsal || ["test", "exec"].includes(cmd);
 if (process.env.PIXELPUP_COMPANION === "1" || process.env.PIXELPUP_EXPORT === "1")
   throw Error("Select only one build mode");
@@ -110,9 +111,10 @@ async function database() {
   ]);
   console.log("PixelPup •", db, scripts.length, "migrations loaded");
 }
-function childRun(args) {
+function childRun(args, supervisor) {
   return new Promise((resolve, reject) => {
-    const c = spawn(node, ["--import", "tsx", ...args], { stdio: "inherit" });
+    const c = spawn(node, ["--import", "tsx", ...args], { stdio: supervisor ? ["inherit","inherit","inherit","ipc"] : "inherit" });
+    if (supervisor) c.on("message", role => supervisor.crash(role));
     c.on("error", reject);
     c.on("exit", (code) => {
       process.exitCode = code ?? 1;
@@ -120,35 +122,10 @@ function childRun(args) {
     });
   });
 }
-const children = new Set();
 const node = process.execPath;
-function supervise(args) {
-  const child = spawn(node, args, {
-    stdio: "inherit",
-    env: args.some((a) => a.includes("money-gateway"))
-      ? { PATH: env.PATH, PP_MODE: "local", PP_DATA_DIR: root }
-      : env,
-  });
-  children.add(child);
-  child.on("exit", (code) => {
-    children.delete(child);
-    if (stopping && !children.size) void closeDb();
-    if (!stopping) {
-      console.error("Process exited", args[1], code);
-      shutdown(code || 1);
-    }
-  });
-  return child;
-}
-let stopping = false;
-function shutdown(code = 0) {
-  if (stopping) return;
-  stopping = true;
-  process.exitCode = code;
-  for (const p of children) p.kill("SIGTERM");
-}
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => shutdown());
-if (cmd === "test") {
+const control = path.join(socket, "supervisor.json");
+if(cmd==="stop") await stop(control);
+else if (cmd === "test") {
   for (const test of fs
     .readdirSync("scripts/system")
     .filter((f) => f.endsWith(".test.ts"))
@@ -160,6 +137,11 @@ if (cmd === "test") {
 } else if (cmd === "stop-db") run("pg_ctl", ["-D", pgDir, "-m", "fast", "stop"]);
 else if (cmd === "build") run(node, ["node_modules/next/dist/bin/next", "build"]);
 else {
+  if (["start","dev","smoke","resilience","rehearse"].includes(cmd)) {
+    if(cmd!=="dev" && !fs.existsSync(".next-system/BUILD_ID")) throw Error("Run npm run system:build first");
+    if(!testing && env.PP_PORT && !(/^[0-9]+$/.test(env.PP_PORT) && +env.PP_PORT >= 1024 && +env.PP_PORT <= 65535))
+      throw Error("Invalid rehearsal port");
+  }
   await database();
   if (testing && !rehearsal) {
     try {
@@ -179,25 +161,20 @@ else {
         if (!embedded) run("dropdb", ["--force", db]);
         fs.rmSync(root, { recursive: true, force: true });
       };
-      env.PP_PORT = "3021";
+      env.PP_PORT = cmd === "resilience" ? "3023" : "3021";
       env.PP_CHECK_ID = testKey;
     }
-    for (const role of ["money-gateway", "worker"])
-      supervise(["--import", "tsx", "scripts/system/" + role + ".ts"]);
-    supervise([
-      "node_modules/next/dist/bin/next",
-      rehearsal ? "start" : cmd,
-      "--hostname",
-      "127.0.0.1",
-      "--port",
-      env.PP_PORT || "3020",
-    ]);
-    if (cmd === "smoke") {
-      try {
-        await childRun(["scripts/system/next-smoke.mjs"]);
-      } finally {
-        shutdown(process.exitCode || 0);
+    const supervisor = await start({
+      root, env, control:rehearsal ? undefined : control, closeDb,
+      args: {
+        "money-gateway":["--import","tsx","scripts/system/money-gateway.ts"],
+        worker:["--import","tsx","scripts/system/worker.ts"],
+        web:["node_modules/next/dist/bin/next",rehearsal?"start":cmd,"--hostname","127.0.0.1","--port",env.PP_PORT || "3020"]
       }
+    });
+    if (cmd === "smoke" || cmd === "resilience") {
+      try { await childRun(["scripts/system/next-smoke.mjs"], cmd === "resilience" ? supervisor : undefined); }
+      finally { supervisor.shutdown(process.exitCode || 0); }
     }
   } else if (cmd === "run") {
     try {
