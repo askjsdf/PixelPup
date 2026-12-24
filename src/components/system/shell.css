@@ -1,0 +1,328 @@
+.pp-shell {
+  --pp-border: #a9a89c;
+  --ink: #262a33;
+  --paper: #faf7ee;
+  --red: #d94734;
+  --teal: #036d66;
+  --muted: #605d57;
+  --rule: 2px solid var(--ink);
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    500 15px/1.6 var(--font-sans),
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.pp-shell :where(button, a, select, summary, input[type="checkbox"], input[type="radio"]) {
+  cursor: pointer;
+}
+.pp-shell :where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid #005dba;
+  outline-offset: 3px;
+}
+.pp-shell :where(button, a) {
+  touch-action: manipulation;
+}
+.pp-shell :where(button:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.pp-shell :where(h1, h2, h3, h4) {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.pp-shell h1 {
+  font:
+    400 clamp(42px, 5.8vw, 78px) / 1.08 var(--font-poster),
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+  margin-top: 5px;
+}
+.pp-shell :where(h2, .pp-title) {
+  font:
+    700 clamp(23px, 2.3vw, 34px) / 1.15 var(--font-display),
+    sans-serif;
+  letter-spacing: -0.035em;
+}
+.pp-shell :where(h3) {
+  font-size: 21px;
+}
+.pp-shell :where(h4) {
+  font-size: 18px;
+}
+.pp-shell > header {
+  border-bottom: var(--rule);
+}
+.pp-shell .pp-topnav,
+.pp-shell > main,
+.pp-shell > footer {
+  width: min(1240px, 92%);
+  margin: auto;
+}
+.pp-shell .pp-topnav,
+.pp-shell > footer,
+.pp-topnav nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.pp-shell .pp-topnav {
+  padding: 18px 0;
+}
+.pp-shell .pp-topnav nav {
+  gap: clamp(14px, 2.1vw, 34px);
+  font-weight: 800;
+  font-size: 15px;
+}
+.pp-topnav nav a:hover,
+.pp-topnav nav a[aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 3px;
+}
+.pp-shell > main.pp-stack {
+  padding: clamp(24px, 4vw, 54px) 0 70px;
+  gap: clamp(18px, 2vw, 28px);
+  min-height: 78vh;
+}
+.pp-shell > footer {
+  border-top: var(--rule);
+  padding: 24px 0;
+  font:
+    500 13px/1.6 var(--font-mono),
+    monospace;
+}
+.pp-shell > footer a {
+  text-decoration: underline;
+  flex-shrink: 0;
+}
+.pp-shell .pp-chip,
+.pp-shell .pp-label {
+  font:
+    500 12px/1.5 var(--font-mono),
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+}
+.pp-shell .pp-chip {
+  display: inline-flex;
+  align-items: center;
+  background: #d3eee5;
+  color: #164c44;
+  border: 1.5px solid currentColor;
+  padding: 4px 10px;
+  border-radius: 20px;
+  max-width: 100%;
+}
+.pp-shell .pp-label {
+  color: var(--teal);
+}
+.pp-shell .pp-card {
+  border: var(--rule);
+  border-radius: 22px;
+  padding: clamp(16px, 2.2vw, 30px);
+  background: #fffdf8;
+  box-shadow: 3px 4px var(--ink);
+  min-width: 0;
+}
+.pp-shell .pp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.pp-shell .pp-stack,
+.pp-shell .pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+.pp-shell .pp-field {
+  font-weight: 700;
+  gap: 6px;
+}
+.pp-shell .pp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.pp-shell :where(.pp-row, .pp-stack) > * {
+  min-width: 0;
+}
+.pp-shell .pp-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.35;
+  background: #fffdf5;
+  border: var(--rule);
+  border-radius: 30px;
+  box-shadow: 2px 3px var(--ink);
+  padding: 11px 19px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+  align-self: start;
+}
+.pp-shell .pp-btn.primary {
+  background: #ce412e;
+  color: #fff;
+}
+.pp-shell .pp-btn.small {
+  font-size: 13px;
+  padding: 7px 13px;
+  box-shadow: 1px 2px var(--ink);
+}
+.pp-shell .pp-btn.danger {
+  color: #a33121;
+  background: #ffebe5;
+}
+.pp-shell .pp-btn:not(:disabled):hover {
+  box-shadow: 3px 5px var(--ink);
+  transform: translateY(-2px);
+}
+.pp-shell .pp-btn:not(:disabled):active {
+  box-shadow: none;
+  transform: translate(2px, 2px);
+}
+.pp-shell
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]),
+    textarea,
+    select
+  ) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  background: white;
+  border: var(--rule);
+  border-radius: 10px;
+  padding: 10px 12px;
+  line-height: 1.4;
+}
+.pp-shell :where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: #bd392a;
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.pp-shell input[type="file"] {
+  max-width: 100%;
+  font-size: 14px;
+}
+.pp-shell input::file-selector-button {
+  background: #e4eee9;
+  padding: 7px 13px;
+  border: 1px solid var(--ink);
+  border-radius: 9px;
+  margin-right: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pp-shell .pp-muted {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.pp-shell .pp-error {
+  color: #9d2c1e;
+  background: #ffe9dd;
+  border-left: 4px solid #ae3026;
+  padding: 10px 16px;
+  border-radius: 5px;
+}
+.pp-shell .pp-strip {
+  background: #d8ede8;
+  border-left: 4px solid var(--teal);
+  padding: 12px 18px;
+  border-radius: 8px;
+}
+.pp-shell .pp-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr));
+  gap: 20px;
+}
+.pp-library img {
+  aspect-ratio: 1;
+  object-fit: contain;
+  width: 100%;
+  border-radius: 14px;
+  border: var(--rule);
+  background: white;
+}
+.pp-shell .pp-link {
+  font-weight: 800;
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pp-shell summary {
+  font-weight: 800;
+}
+.pp-shell details[open] > summary {
+  margin-bottom: 12px;
+}
+.pp-shell .pp-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 4vw;
+  max-width: 1020px;
+  margin: 0 auto;
+  width: 100%;
+}
+.pp-banner > div > img {
+  width: min(72%, 325px);
+  max-height: 290px;
+  object-fit: contain;
+  margin: 5px auto;
+  mix-blend-mode: multiply;
+}
+@media (max-width: 820px) {
+  .pp-shell .pp-topnav {
+    flex-wrap: wrap;
+  }
+  .pp-shell .pp-topnav nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 5px;
+    font-size: clamp(11px, 3.2vw, 15px);
+  }
+  .pp-shell .pp-grid {
+    grid-template-columns: 100%;
+  }
+  .pp-shell .pp-banner {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pp-banner > div > img {
+    float: right;
+    width: 25%;
+    margin-left: 10px;
+  }
+  .pp-shell .pp-topnav > a svg {
+    max-width: 147px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-shell .pp-btn {
+    transition: none;
+  }
+}

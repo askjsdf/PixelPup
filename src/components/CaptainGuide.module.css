@@ -1,0 +1,380 @@
+/* The ball, the ink outline and the offset shadow echo the storefront cover. */
+.studioLaunch, .panel {
+  --ink: var(--pp-slate);
+  --red: var(--pp-coral);
+  --aqua: #b3e5e4;
+  --paper: var(--pp-paper);
+  --spring: cubic-bezier(.2,.85,.34,1.25);
+  color: var(--ink);
+  font: 600 14px/1.5 var(--font-sans), sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.studioLaunch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1;
+  border-radius: 100px;
+  white-space: nowrap;
+  transition: transform .24s var(--spring), box-shadow .24s;
+}
+.face {
+  display: block;
+  position: relative;
+  background: var(--aqua);
+  border: 2px solid var(--ink);
+  width: 44px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  user-select: none;
+}
+.face img {
+  position: absolute;
+  max-width: none;
+  width: 117%;
+  height: auto;
+  top: -9%;
+  left: -2%;
+  transform-origin: center 39%;
+  transform: rotate(-7deg);
+  transition: transform .32s var(--spring);
+}
+.bubble {width: 24px; color: var(--red); transition: transform .25s var(--spring)}
+.studioLaunch {position: relative; font-size: 13px}
+.studioLaunch::before {content: ""; position: absolute; inset: -5px}
+.studioLaunch .face {width: 39px}
+.studioLaunch .bubble {position: absolute; width: 18px; left: 24px; top: -3px}
+@media (hover:hover) {
+  .studioLaunch:hover .face img {transform: rotate(8deg) translateY(-2%)}
+  .studioLaunch:hover .bubble {transform: rotate(10deg) scale(1.1)}
+}
+
+.panel {
+  position: fixed;
+  inset: auto clamp(22px, 2.5vw, 40px) max(22px, env(safe-area-inset-bottom)) auto;
+  z-index: 100;
+  width: 384px;
+  height: min(620px, calc(var(--visible-height, 100dvh) - 44px));
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 4px 5px var(--ink), 0 14px 55px #23263230;
+  transform-origin: 88% bottom;
+  overscroll-behavior: contain;
+  -webkit-text-size-adjust: 100%;
+}
+.panel[open] {
+  display: flex;
+  flex-direction: column;
+  animation: pop .32s var(--spring);
+}
+.panel::backdrop {background-color: #16222f60}
+@media (min-width: 801px) {
+  .panel {transition: right .34s cubic-bezier(.25,.85,.25,1)}
+  .panel[data-left=true] {right: calc(100% - 384px - clamp(22px, 2.5vw, 40px)); transform-origin: 12% bottom}
+}
+.panel :is(button, a) {
+  touch-action: manipulation;
+  transition: color .18s, background .18s, box-shadow .2s, transform .22s var(--spring);
+}
+.panel :is(button, a):focus-visible {outline: 3px solid #157780; outline-offset: 2px}
+.panel img {display: block; user-select: none}
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  background: var(--paper);
+  border-bottom: 2px solid var(--ink);
+  gap: 5px;
+  padding: 9px 11px 9px 20px;
+}
+.bar h2 {
+  flex: 1;
+  font: 700 22px/1.05 var(--font-display), sans-serif;
+  letter-spacing: -.055em;
+  margin-left: 6px;
+}
+.bar button {display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%}
+.scroll {
+  position: relative;
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #272d375c transparent;
+}
+.announce {position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden}
+
+.paw {width: 26px; transform: rotate(-16deg); color: var(--red)}
+.tennis {display: block; width: 100%; aspect-ratio: 1; overflow: visible}
+.underline {position: absolute; left: 0; bottom: -.22em; width: 100%; height: .24em; pointer-events: none}
+.welcome {min-height: 100%; display: flex; flex-direction: column}
+.banner {
+  position: relative;
+  flex: none;
+  padding: 18px 21px 14px;
+  background: radial-gradient(#26858729 .9px, transparent 1.2px) 3px 3px / 14px 14px, #bce8e4;
+  border-bottom: 1.8px solid var(--ink);
+}
+.banner h3 {
+  font: 400 44px/1.12 var(--font-poster), Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.018em;
+  white-space: nowrap;
+  position: relative;
+  z-index: 1;
+}
+.banner h3 span {color: #c53c2e; position: relative}
+.banner .underline {bottom: -.025em; height: .18em; transform: rotate(-2deg)}
+.banner p {font-size: 14px; max-width: 77%; line-height: 1.43; margin-top: 14px; text-wrap: pretty}
+.arc {position: absolute; width: 22%; max-width: 104px; right: 13px; bottom: 11px; transform: rotate(-2deg)}
+.starters {display: flex; flex-direction: column; flex: 1; justify-content: center; padding: 4px 22px 0}
+.starters button:not(.delivery) {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: transparent;
+  padding: 8px 4px;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -.033em;
+  text-align: left;
+  border-bottom: 1px dashed #272d3740;
+}
+.starters button span {
+  width: 44px;
+  aspect-ratio: 1;
+  padding: 3px 3px 6px;
+  transform: rotate(-5deg);
+  background: white;
+  box-shadow: 0 1px 6px #3225012b;
+  flex: none;
+  transition: transform .23s var(--spring);
+}
+.starters button:nth-child(2) span {transform: rotate(5deg)}
+.starters button img {width: 100%; height: 100%; object-fit: cover; background: #ffebbc}
+.starters button:not(.delivery) svg {margin-left: auto; flex: none}
+.delivery {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  margin-top: 5px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.compose {padding: 0 17px 12px; flex: none; text-align: center}
+.compose form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px 3px 16px;
+  background: white;
+  border: 2px solid var(--ink);
+  border-radius: 30px;
+  box-shadow: 0 2px var(--ink);
+  transition: box-shadow .2s;
+}
+.compose form:focus-within {box-shadow: 0 2px var(--ink), 0 0 0 4px #bfe7e2}
+.compose input {flex: 1; outline: none; min-width: 0; font-size: 14px; font-weight: 500; height: 38px}
+.compose input::placeholder {color: #69727c}
+.compose button {width: 43px; height: 43px; padding: 3px; flex: none; border-radius: 50%}
+.compose button .tennis {transition: transform .27s var(--spring)}
+.compose button:not(:disabled) .tennis {transform: scale(1.07) rotate(35deg)}
+.compose button[data-thrown] .tennis {visibility: hidden}
+.compose > p {font-size: 11px; color: #59606a; margin-top: 10px; font-weight: 500}
+.desk {
+  display: flex;
+  position: relative;
+  justify-content: flex-end;
+  align-items: flex-end;
+  height: clamp(49px, calc(var(--visible-height, 100dvh) * .125), 88px);
+  z-index: 1;
+  pointer-events: none;
+}
+.actor {position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: 1}
+.actor [data-part="hold"] {display: inline}
+.hint {
+  display: inline-flex; align-items: flex-end; gap: 8px;
+  margin: 0 18px 13px 0; transform: rotate(-4deg);
+  font: 700 25px/1.1 var(--font-hand), cursive;
+}
+.hint svg {width: 56px; transform: translateY(10px) rotate(7deg); color: var(--red)}
+.action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  color: #af352a; font: 700 16px/1.15 var(--font-display), sans-serif;
+  letter-spacing: -.04em; pointer-events: auto; text-wrap: balance;
+  max-width: calc(100% - 143px); margin: 0 7px 6px 0; min-height: 43px; padding: 4px 3px;
+}
+.action > span {position: relative}
+.action .underline {bottom: -.4em; height: .32em; width: 98%}
+.action > svg {flex: none}
+.conversation {padding: 19px 22px 10px; font-size: 14px; font-weight: 500; line-height: 1.52}
+.turn {overflow-wrap: anywhere}
+.turn:not(:last-child) {padding-bottom: 22px; margin-bottom: 21px; border-bottom: 1px dashed #272d3752}
+/* Room to open sample details without pushing the next question below the fold.
+   Previous prices are out of a remembrance reply, but still scrollable. */
+.turn:last-child:is([data-gentle=true],:has(.illustration)) {min-height: calc(100cqh - 27px)}
+.turn h3 {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font: 700 19px/1.24 var(--font-display),sans-serif;
+  letter-spacing: -.045em;
+  white-space: pre-wrap;
+}
+.turn .tennis, .memory {flex: none; margin-top: 1px; width: 22px}
+.memory {color: var(--red); transform: rotate(-9deg)}
+.answer {margin-top: 12px}
+.steps {margin-top: 16px; counter-reset: instruction; display: grid; gap: 10px}
+.steps li {display: flex; gap: 12px; counter-increment: instruction}
+.steps li::before {
+  content: counter(instruction); flex: none; align-self: flex-start;
+  font: 700 19px/21px var(--font-hand), cursive;
+  width: 24px; height: 24px; text-align: center;
+  color: #9f3427; border: 1.7px solid #ce5946;
+  border-radius: 49% 54% 50% 43%; transform: rotate(-6deg);
+}
+.steps li:nth-child(even)::before {transform: rotate(7deg)}
+.turn[data-topic="order"] .answer p, .turn[data-topic="privacy"] .answer p {
+  background: #fff2c9;
+  padding: 14px 16px;
+  border-left: 3px solid #ceaa44;
+}
+.turn[data-topic="loss"] .answer p {font-size: 16px; text-wrap: pretty; margin-block: 1.2em 1.6em}
+.illustration {margin: 15px 0 0}
+.occasions {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 25px auto 0; max-width: 380px}
+.occasions button {
+  display: flex; flex-direction: column; align-items: center; gap: 11px;
+  font: 700 14px/1.2 var(--font-display), sans-serif; letter-spacing: -.04em;
+  text-underline-offset: 3px; text-decoration: underline; text-decoration-color: #a1a192;
+}
+.occasions svg {
+  width: 92%; max-width: 108px; background: #fffefa; padding: 9%;
+  transform: rotate(-4deg); box-shadow: 0 1px 6px #372d2424;
+}
+.occasions button:nth-child(2) svg {transform: rotate(3deg)}
+.occasions button:last-child svg {transform: rotate(-2deg)}
+.answer > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 800;
+  color: #ad3629;
+  margin-top: 10px;
+  font-size: 13px;
+  min-height: 30px;
+  text-underline-offset: 3px;
+}
+.choices {display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 2px}
+.choices button {
+  background: #daf0e9;
+  border: 1.5px solid var(--ink);
+  text-align: left;
+  border-radius: 22px;
+  padding: 8px 13px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 750;
+}
+@media (hover:hover) {
+  .answer > a:hover, .delivery:hover {text-decoration: underline; text-underline-offset: 3px}
+  .starters button:not(.delivery):hover {color: #b8382b}
+  .starters button:not(.delivery):hover span {transform: rotate(0) scale(1.08)}
+  .choices button:hover {background: #fff1bc; transform: translate(-1px,-2px); box-shadow: 2px 2px var(--ink)}
+  .bar button:hover {background: #e7e5db}
+  .compose button:enabled:hover .tennis {transform: rotate(90deg) scale(1.12)}
+  .action:hover {transform: translateY(-2px)}
+  .occasions button:hover {transform: translateY(-3px); color: #ae382b; text-decoration-color: currentColor}
+}
+@container (height < 373px) {
+  .banner {padding-block: 12px}
+  .banner h3 {font-size: 36px}
+  .banner p {margin-top: 10px; font-size: 13px}
+  .starters button:not(.delivery) {padding-block: 6px}
+  .starters button span {width: 39px}
+}
+@media (max-width: 970px) {
+  .studioLaunch .label {display: none}
+}
+@media (max-width: 800px) {
+  .bar .move {display: none}
+}
+@media (max-width: 720px) {
+  .studioLaunch .face {width: 34px}
+}
+@media (max-width: 600px) {
+  .panel {
+    width: 100%;
+    height: min(650px, calc(var(--visible-height, 100dvh) - env(safe-area-inset-top) - 10px));
+    inset: auto 0 var(--visible-bottom, 0px) 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 23px 23px 0 0;
+    border-bottom: 0;
+    box-shadow: none;
+  }
+  .panel[open] {animation: slide .24s ease-out}
+  .compose input {font-size: 16px}
+  .choices button {min-height: 41px}
+  :global(html):has(.panel:modal) {overflow: hidden}
+}
+@media (max-width: 370px) {
+  .banner {padding-inline: 16px}
+  .banner h3 {font-size: 39px}
+  .banner p {font-size: 13px}
+  .starters {padding-inline: 14px}
+  .starters button:not(.delivery) {font-size: 14px; gap: 12px; padding-block: 9px}
+  .conversation {padding-inline: 15px}
+  .occasions button {font-size: 12px}
+  .compose {padding-inline: 11px}
+  .hint {font-size: 22px}
+  .hint svg {width: 40px}
+  .action {font-size: 14px; margin-right: 0}
+}
+@media (max-height: 590px) {
+  .bar {padding-block: 5px}
+  .bar h2 {font-size: 19px}
+  .compose {padding-bottom: 6px}
+  .compose > p {margin-top: 5px}
+  .banner {padding-block: 13px}
+  .banner h3 {font-size: 34px}
+  .starters button:not(.delivery) {padding-block: 7px}
+  .action {min-height: 36px; margin-bottom: 4px; max-width: calc(100% - 104px)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .panel[open], .panel * {transition: none; animation: none}
+}
+@media print {.studioLaunch, .panel {display: none!important}}
+@keyframes pop {from {opacity: 0; transform: translateY(14px) scale(.9)}}
+@keyframes slide {from {transform: translateY(60%); opacity: 0}}
+
+.turn[data-source="pending"] { min-height: calc(100cqh - 27px) }
+.answer > p { white-space: pre-line }
+.waiting { font-weight: 600; color: #526166 }
+.turn[data-gentle=false]:not([data-topic=privacy], [data-topic=order]) .waiting {
+  color: #266761; font: 700 22px/1.3 var(--font-hand), sans-serif;
+}
+.issue { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; color: #59606a; font-size: 12px }
+.compose .reconnect {
+  padding: 2px; margin: -2px; width: auto; height: auto; border-radius: 4px; color: #266761;
+  font-weight: 700; text-decoration: underline; text-underline-offset: 2px;
+}
+.issue button {
+  display: inline-flex; gap: 4px; align-items: center; flex: none; padding-block: 8px;
+  text-decoration: underline; text-underline-offset: 3px; color: #a63527; font-weight: 700;
+}

@@ -1,0 +1,103 @@
+.edge {
+  --u: 1px;
+  position: fixed;
+  z-index: 9;
+  right: clamp(42px, 5vw, 82px);
+  bottom: 0;
+  width: calc(120 * var(--u));
+  height: max(44px, calc(86 * var(--u)));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pp-slate);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.edge:focus-visible {outline-offset: 3px; border-radius: 45% 45% 0 0}
+.sketch {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: calc(440 * var(--u));
+  height: calc(336 * var(--u));
+  max-width: none;
+  overflow: visible;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.ink {pointer-events: visiblePainted}
+/* The landing area stays clickable. Moving ink never steals a link under the ball. */
+.edge:is([data-fetch="pounce"],[data-fetch="caught"],[data-fetch="miss"],[aria-expanded=true]) .ink {pointer-events: none}
+.edge[data-note="won"] .ink, .edge[data-note="ask"] .note {pointer-events: visiblePainted}
+.edge[aria-expanded=true] {visibility: hidden; pointer-events: none; transition: visibility 0s .16s}
+.edge[aria-expanded=true] .sketch {transform: translate(-50%,100%); transition: transform .16s cubic-bezier(.43,0,.92,.49)}
+.ball, .rays, .miss, .heart, .sleep, .speed, .spiral, .win {display: none}
+.edge[data-fetch="caught"] .ball,
+.edge[data-fetch="caught"] .heart,
+.edge[data-fetch="pet"] .heart,
+.edge[data-fetch="miss"] .miss,
+.edge[data-fetch="wind"] .speed,
+.edge[data-fetch="pounce"] .speed,
+.edge[data-fetch="near"] .rays,
+.edge[data-fetch="sleep"] .sleep,
+.edge[data-fetch="dizzy"] .spiral {display: inline}
+.edge[data-fetch="dizzy"] [data-part="pupil"] {display: none}
+.rays, .miss, .speed, .heart {animation: scratch .21s cubic-bezier(.15,1.8,.46,1)}
+.sleep {animation: snore 2.2s ease-in-out infinite}
+.spiral {animation: spin .65s linear infinite; transform-origin: 0 0}
+.note {
+  position: absolute;
+  bottom: calc(34 * var(--u));
+  right: calc(100% + 22 * var(--u));
+  display: grid;
+  justify-items: center;
+  font: 700 24px/1 var(--font-hand), cursive;
+  letter-spacing: -.035em;
+  transform: translate(28px, 7px) scale(.78) rotate(8deg);
+  transform-origin: right bottom;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s, transform .25s cubic-bezier(.2,1.4,.3,1);
+  white-space: nowrap;
+  text-shadow: 1px 1px var(--pp-paper), -1px 1px var(--pp-paper), 1px -1px var(--pp-paper), -1px -1px var(--pp-paper);
+}
+.note svg {width: 92%; color: var(--pp-coral); margin-top: -2px}
+.edge[data-note] .note, .edge:focus-visible:is([data-fetch="watch"],[data-fetch="sleep"]) .note {
+  opacity: 1;
+  transform: rotate(-6deg);
+}
+.edge[data-note="won"] .ask {display: none}
+.edge[data-note="won"] .win {display: block; font-size: 1.2em}
+.edge[aria-expanded=true] .note {opacity: 0; pointer-events: none}
+@media (max-width: 1100px) {
+  .edge {--u: .86px; right: 46px}
+}
+@media (max-width: 900px) {
+  .edge {--u: .74px; right: 38px}
+}
+@media (max-width: 740px) {
+  .edge {--u: .6px; right: 30px}
+  .note {font-size: 20px}
+  .edge:not(:focus-visible):not([data-note="won"]) .note {display: none}
+  .edge[data-note="won"] .note {font-size: 17px; bottom: calc(100% + 38px); right: 16px}
+}
+@media (max-width: 600px) {
+  .edge {--u: .55px; right: 26px}
+}
+@media (max-width: 430px) {
+  .edge {--u: .47px; right: 22px}
+}
+@media (max-width: 355px) {
+  .edge {--u: .41px; right: 19px}
+}
+@media (max-height: 440px) and (min-width: 601px) {
+  .edge {--u: .56px; right: 28px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge * {animation: none!important; transition: none!important}
+}
+@media print {.edge {display: none}}
+@keyframes scratch {from {transform: scale(.25) rotate(12deg); opacity: 0}}
+@keyframes snore {0% {opacity: 0;transform: translate(0,2px)} 35%,70% {opacity: 1} 100% {opacity: 0; transform: translate(-7px,-11px)}}
+@keyframes spin {to {transform: rotate(360deg)}}

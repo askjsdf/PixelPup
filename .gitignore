@@ -1,0 +1,37 @@
+# Keep local credentials out of commits.
+.env.local
+.env.*.local
+
+# Isolated local AI companion build.
+.next-companion/
+
+# Private runtime for local sandbox. Never publish.
+.local-system/
+.next-system/
+.next-dev-system/
+*.log
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.env*
+
+# S1: generated output, private machine settings and test data
+.DS_Store
+.next-*/
+next-env.d.ts
+*.pem
+*.key
+*.p12
+*.sqlite*
+*.db
+*.dump
+*.bak
+*.tgz
+*.zip
+.npmrc
+coverage/
+playwright-report/
+test-results/
+.local-*/
+.vercel/

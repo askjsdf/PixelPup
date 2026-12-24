@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+:root {
+  /* Official pixelpup Brand VI Tokens (Manual A1-17 & A2-02) */
+  --pp-coral: #DB4B3D;
+  --pp-coral-hover: #BF3B2E;
+  --pp-teal: #25AAB8;
+  --pp-teal-hover: #1E929E;
+  --pp-slate: #272D37;
+  --pp-slate-soft: #525965;
+  --pp-meadow: #5DA34E;
+  --pp-mustard: #DAD667;
+  --pp-lilac: #D78AB8;
+  --pp-paper: #FAF8EF;
+  --pp-linen: #EFECE6;
+  --pp-surface: #FFFDFB;
+  --pp-border: rgba(39, 45, 55, 0.12);
+}
+
+html,
+body {
+  overflow-x: clip;
+  background-color: var(--pp-paper);
+  color: var(--pp-slate);
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display), -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--pp-coral);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+button:not(:disabled), summary {cursor: pointer;}
+::selection {color: white; background-color: #ac382e;}
+@media(prefers-reduced-motion:no-preference) {html{scroll-behavior:smooth}}

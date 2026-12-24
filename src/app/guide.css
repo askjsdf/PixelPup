@@ -1,0 +1,182 @@
+/* The longer reads share the sketchbook's paper, type and margins. */
+.guide-pair {
+  display:grid;
+  grid-template-columns:47% 47%;
+  justify-content:space-between;
+  align-items:center;
+  font-size:clamp(1.08rem,1.58vw,1.6rem);
+  line-height:1.5;
+  letter-spacing:-.025em;
+}
+.guide-pair p {max-width:36em;text-wrap:pretty}
+.guide-pair .text-link {margin-top:1.15em;display:inline-block}
+.guide-pair .headline,.guide-photos .headline {font-size:min(8.3vw,126px)}
+.guide-compare,.guide-pack {padding-bottom:max(11vw,90px)}
+
+/* Gift comparison, each line led by the piece that sets the box apart. */
+.guide-boxes .pp-boxes {margin-block:0 2vw;padding-top:clamp(26px,3vw,52px)}
+.guide-compare {padding-top:clamp(32px,4.5vw,86px)}
+.guide-compare ul {margin-block:clamp(28px,4.2vw,66px) 1.5em;border-top:2px solid var(--ink)}
+.guide-compare li {
+  display:grid;
+  grid-template-columns:10% 28% 1fr auto;
+  align-items:center;
+  gap:4%;
+  border-bottom:1px solid #272d3766;
+  padding:clamp(22px,2.3vw,40px) 0;
+  font-size:clamp(1rem,1.28vw,1.32rem);
+  letter-spacing:-.018em;
+}
+.guide-compare .product-shot {border-radius:46% 55% 49% 52% / 53% 49% 51% 46%;transform:rotate(-6deg)}
+.guide-compare li:nth-child(2) .product-shot {transform:rotate(5deg)}
+.guide-choice h3,.guide-pick strong {
+  font:700 clamp(1.5rem,2.55vw,2.8rem)/1.07 var(--font-display),sans-serif;
+  letter-spacing:-.05em;
+}
+.guide-choice p {margin-top:.48em;color:var(--pp-slate-soft)}
+.guide-pick {display:grid;justify-items:end;gap:.5em;white-space:nowrap}
+.guide-fineprint {display:flex;align-items:baseline;justify-content:space-between;gap:1.5em}
+.guide-fineprint .text-link {flex-shrink:0}
+.guide-fineprint .subtle {margin:0}
+
+/* A real phone photograph framed as a viewfinder. */
+.guide-photos {
+  display:grid;
+  grid-template-columns:48% 42%;
+  grid-template-rows:auto auto;
+  justify-content:space-between;
+  align-content:center;
+  padding:clamp(44px,5.5vw,100px) 0 clamp(72px,8vw,140px);
+}
+.guide-photos h1 {align-self:end}
+.guide-camera {
+  position:relative;
+  grid-area:1/2/3;
+  align-self:center;
+  width:90%;
+  max-width:495px;
+  margin-left:1%;
+  transform:rotate(4deg);
+  color:var(--red);
+}
+.guide-camera img {width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8%}
+.guide-camera::before {
+  --mark:linear-gradient(white,white);
+  content:"";
+  position:absolute;
+  inset:6%;
+  background:
+    var(--mark) top left, var(--mark) top right, var(--mark) bottom left, var(--mark) bottom right,
+    var(--mark) top left, var(--mark) top right, var(--mark) bottom left, var(--mark) bottom right;
+  background-size:11% 3px,11% 3px,11% 3px,11% 3px,3px 8%,3px 8%,3px 8%,3px 8%;
+  background-repeat:no-repeat;
+}
+.guide-camera svg {position:absolute;width:17%;left:92%;top:-9%;transform:rotate(84deg)}
+.guide-camera figcaption {
+  position:absolute;
+  bottom:-4%;
+  left:-5%;
+  transform:rotate(-10deg);
+  background:var(--aqua);
+  color:var(--ink);
+  padding:.16em .64em;
+  font:700 clamp(25px,2.7vw,46px)/1.15 var(--font-hand),cursive;
+}
+.guide-tips {align-self:start;max-width:34em;font-size:clamp(1rem,1.32vw,1.4rem);letter-spacing:-.02em}
+.guide-tips>p:first-child {font:700 1.32em/1.25 var(--font-display),sans-serif;letter-spacing:-.04em;margin-top:.84em}
+.guide-tips ol {counter-reset:shot;display:grid;gap:1em;margin:1.6em 0 1.85em;max-width:30em}
+.guide-tips li {position:relative;padding-left:2.35em;counter-increment:shot;text-wrap:pretty}
+.guide-tips li::before {
+  content:counter(shot,decimal-leading-zero);
+  position:absolute;
+  top:.04em;
+  left:0;
+  color:var(--pp-coral-hover);
+  font:700 1.38em/1 var(--font-hand),cursive;
+  transform:rotate(-6deg);
+}
+.guide-tips .subtle {margin-top:.85em}
+.guide-preview {align-items:start;margin-top:max(12vw,84px);padding-bottom:5vw;border-bottom:2px solid var(--ink)}
+.guide-preview h2 {max-width:9em;font:700 clamp(38px,5vw,84px)/1.02 var(--font-display),sans-serif;letter-spacing:-.065em}
+.guide-preview p+p {margin-top:.84em}
+.guide-help .pp-faq {margin-top:1vw}
+
+/* Captain's first sketch and a strip of imagined photo prints. */
+.guide-origin {
+  display:grid;
+  grid-template-columns:52% 43%;
+  justify-content:space-between;
+  align-items:center;
+  padding:clamp(36px,4.3vw,76px) 0 clamp(106px,11.5vw,200px);
+}
+.guide-origin .headline {font-size:min(9.65vw,146px)}
+.guide-origin p {
+  max-width:24em;
+  margin-top:1.25em;
+  font-size:clamp(1.12rem,1.76vw,1.75rem);
+  line-height:1.48;
+  letter-spacing:-.028em;
+  text-wrap:pretty;
+}
+.guide-origin figure {position:relative;width:83%;justify-self:center}
+.guide-origin figure img {width:100%;mix-blend-mode:multiply;transform-origin:50% 80%}
+.guide-origin .ink-heart {position:absolute;left:4%;top:9%;width:15%;transform:rotate(-15deg);color:var(--red)}
+.guide-origin figcaption {
+  position:absolute;
+  top:68%;
+  left:-15%;
+  transform:rotate(-9deg);
+  color:var(--pp-coral-hover);
+  font:700 min(2.6vw,42px)/1 var(--font-hand),cursive;
+}
+.guide-origin figcaption svg {position:absolute;width:65%;bottom:102%;right:4%;transform:scaleY(-1) rotate(31deg)}
+.guide-pack {padding-top:max(12vw,86px)}
+.guide-pack ul {display:grid;grid-template-columns:repeat(4,1fr);margin:5vw 0 3.5vw;gap:1.6%}
+.guide-pack li:nth-child(odd) {transform:rotate(-4deg)}
+.guide-pack li:nth-child(even) {transform:rotate(4deg) translateY(3%)}
+.guide-pack li a {
+  display:block;
+  background:white;
+  padding:4.5% 4.5% 3%;
+  box-shadow:0 4px 15px #4832181c;
+  text-align:center;
+  font:700 clamp(22px,2.42vw,42px)/1.4 var(--font-hand),cursive;
+}
+.guide-pack img {width:100%;aspect-ratio:4/5;object-fit:cover}
+.guide-pack .subtle {text-align:center}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .guide-pack li a,.guide-origin figure img,.guide-camera {transition:transform .38s cubic-bezier(.19,.77,.3,1.18)}
+  .guide-pack li a:is(:focus-visible,:hover) {transform:translateY(-4%) scale(1.035);color:var(--pp-coral-hover)}
+  .guide-origin figure:hover img {transform:rotate(5deg)}
+  .guide-camera:hover {transform:rotate(1deg)}
+}
+@media (max-width:960px) {
+  .guide-compare li {gap:2.5%}
+  .guide-camera {width:96%}
+}
+@media (max-width:740px) {
+  .guide-pair {grid-template-columns:1fr;gap:1.2em;font-size:1.06rem}
+  .guide-pair .headline,.guide-photos .headline {font-size:min(17vw,100px)}
+  .guide-compare li {
+    grid-template-columns:min(20vw,110px) 1fr;
+    gap:.85em 1em;
+    align-items:center;
+    padding-block:1.5em;
+  }
+  .guide-compare li>p,.guide-pick {grid-column:1/-1}
+  .guide-choice p {font-size:.95rem;line-height:1.35}
+  .guide-pick {display:flex;justify-content:space-between;align-items:baseline}
+  .guide-fineprint {display:grid;gap:.85em;justify-items:start}
+  .guide-photos {grid-template-columns:1fr;justify-items:center;padding:26px 0 8px}
+  .guide-camera {grid-area:auto;width:min(70%,335px);margin:8vw 0 max(10vw,46px)}
+  .guide-camera figcaption {font-size:clamp(23px,6vw,34px)}
+  .guide-tips>p:first-child {margin-top:0}
+  .guide-preview {padding-bottom:10vw}
+  .guide-preview h2 {font-size:min(11.5vw,62px);max-width:11em}
+  .guide-origin {grid-template-columns:1fr;gap:1.65em;padding:29px 0 max(18vw,84px)}
+  .guide-origin .headline {font-size:min(17.8vw,110px)}
+  .guide-origin p {font-size:1.07rem}
+  .guide-origin figure {width:min(61%,300px);margin-left:20%}
+  .guide-origin figcaption {font-size:min(5.3vw,26px);left:-44%;top:62%}
+  .guide-pack ul {grid-template-columns:repeat(2,1fr);gap:4vw 3%;margin:10vw 0}
+}
