@@ -19,6 +19,14 @@ const env = {
   npm_config_offline: "true", npm_config_audit: "false", npm_config_fund: "false",
 };
 function run(cmd, args, directory = cwd) {
+  if (cmd === "npm" && args[1] === "system:smoke") {
+    const stdout = execFileSync(cmd, args, { cwd: directory, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+    process.stdout.write(stdout);
+    for (const route of ["direct", "sdk"]) {
+      assert.ok(stdout.includes("Worker: " + route + " fixture dispatch OK"), "Worker probe missing: " + route);
+    }
+    return;
+  }
   execFileSync(cmd, args, { cwd: directory, env, stdio: "inherit" });
 }
 function copy(from, to) {

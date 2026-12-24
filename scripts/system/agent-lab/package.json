@@ -7,14 +7,14 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test compare.test.mts",
+    "test": "node verify.mjs && node --experimental-strip-types --test compare.test.mts",
     "test:direct": "node --experimental-strip-types --test --test-name-pattern=direct compare.test.mts",
     "test:site": "node compat.mjs",
     "typecheck": "tsc --ignoreConfig --noEmit --strict --target ES2022 --module NodeNext --types node --skipLibCheck *.mts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "3.0.53",
-    "ai": "6.0.168",
+    "@ai-sdk/openai": "4.0.143",
+    "ai": "7.1.20",
     "zod": "4.6.7"
   },
   "devDependencies": {
