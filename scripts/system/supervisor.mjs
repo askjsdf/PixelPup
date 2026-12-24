@@ -9,7 +9,9 @@ import { setTimeout as wait } from "node:timers/promises";
 export async function stop(control) {
   const state = JSON.parse(fs.readFileSync(control, "utf8"));
   if (!Number.isSafeInteger(state.pid) || state.pid < 2) throw Error("Invalid process");
-  process.kill(state.pid,0);
+  // A separate terminal may be denied process inspection. Authority stays
+  // with the private directory and the running supervisor verifies its nonce.
+  try { process.kill(state.pid,0); } catch(e) { if(e.code !== "EPERM") throw e; }
   fs.writeFileSync(control+".request", state.instance, { mode:0o600 });
   for (let n=0; n<120; n++) {
     await wait(100);
